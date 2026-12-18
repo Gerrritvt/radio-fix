@@ -1,19 +1,32 @@
 # Radio Fix
 
-NPO Radio 2 luisteren op je telefoon, zonder luide reclame en nieuws, en zonder ooit een nummer te missen.
+NPO Radio 2 luisteren op je telefoon, en zelf kiezen wat je hoort: muziek wel, reclame niet, nieuws
+af en toe. Een nummer mis je nooit.
 
 **Open de app:** https://gerrritvt.github.io/radio-fix/ (in Chrome: ⋮ → *Toevoegen aan startscherm*)
 
-## Wat het doet
-- Speelt NPO Radio 2 live af en toont het nummer dat nu speelt.
-- **Reclame automatisch herkennen**: de app herkent het STER-geluidje tussen twee reclames en de
-  STER-eindjingle, en zet de reclame vanzelf zacht. Hij leert ook reclames, zodat hij een blok
-  daarna al bij de eerste reclame herkent. Een nummer zet het geluid altijd meteen weer aan.
+## Wat wil je horen?
+Per onderdeel een schakelaar. Aan = normaal volume, uit = zachter (stil, heel zacht of zacht).
+
+| Onderdeel | Standaard | Hoe de app het herkent |
+|---|---|---|
+| Muziek | aan | NPO-tracklijst en de titel in de stream zelf (wisselt precies bij het begin van een nummer) |
+| Nieuws | aan, **hoogstens 1× per 2 uur** (instelbaar: elk uur, per 2, 3 of 4 uur) | rond het hele uur (op tijd geschat), met het weer erbij |
+| Weer | uit | weerpraatje rond half (op tijd geschat) |
+| Verkeer | uit | na het nieuws en rond half (op tijd geschat) |
+| DJ en tussendoor | uit | alles tussen de nummers dat niets anders is |
+| Reclame | uit | STER-geluidjes tussen en na de reclames, plus reclames die de app geleerd heeft |
+
+Muziek gaat altijd voor: zodra een nummer begint, geldt de schakelaar van Muziek. Bij twijfel blijft
+het geluid aan.
+
+## Verder
 - **Volume gelijk trekken**: luide reclames en jingles springen er niet meer bovenuit.
-- **Nieuws** rond het hele uur gaat vanzelf zacht. Komt er een nummer, dan gaat het volume meteen weer omhoog.
-- **Reclame? Stil tot volgende nummer**: één tik, en het geluid komt vanzelf terug bij het volgende nummer.
-- **Stil voor X minuten** (standaard 3).
+- **Stil tot volgende nummer** en **Stil voor X minuten** (standaard 3).
+- **Toch harder**: 5 minuten alles op normaal volume.
 - **Sneltoetsen** in de meldingsbalk, op het vergrendelscherm en op de koptelefoon: ⏭ = stil, ⏮ = weer harder.
+- De app leest de titel mee uit een tweede, zuinige stream (32 kbps, ~15 MB per uur extra), zodat
+  het begin van een nummer nooit zacht blijft.
 
 **Oude versie** (zonder automatische herkenning): https://gerrritvt.github.io/radio-fix/stabiel/
 

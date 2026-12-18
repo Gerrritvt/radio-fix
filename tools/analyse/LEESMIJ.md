@@ -28,3 +28,8 @@ uitpakken en `WHISPER_DIR` naar die map laten wijzen.
    `ffmpeg -i rec/stream.mp3 -ac 2 -ar 48000 -f f32le - | node ../simulate.js 48000`
 9. **In de browser**: `python3 -m http.server 8123` in de repo, daarna
    `node tools/e2e.js stukje.mp3 150` (Chromium speelt het stukje af in plaats van de stream).
+10. **Naspelen in de app** alsof het live is (nepklok, tracklijst zoals die toen was, zonder ICY):
+    `node tools/naspelen.js tools/analyse/rec 16:59:30 560` (map van `opnemen.py`, live-tijd van het
+    begin, seconden). Laat per moment zien wat de app hoort, en of het hard of zacht staat.
+11. **Uitschrijven rond nieuws, weer en verkeer**: zelfde als stap 3, maar dan rond het hele en
+    halve uur. Daarmee zijn de vensters in `config.js` (`schedule`) bepaald.
