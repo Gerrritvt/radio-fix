@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#111318">
+  <title>Radio Fix</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Radio Fix</h1>
+      <p class="station">NPO Radio 2</p>
+    </header>
+
+    <section class="now" aria-live="polite">
+      <p class="label">Nu</p>
+      <p id="title" class="title">—</p>
+      <p id="artist" class="artist"></p>
+    </section>
+
+    <section class="status">
+      <span id="statusDot" class="dot"></span>
+      <span id="statusText">Gestopt</span>
+    </section>
+
+    <button id="play" class="play" aria-label="Afspelen">▶</button>
+
+    <section class="controls">
+      <button id="override" class="secondary">Toch harder zetten</button>
+    </section>
+
+    <section class="settings">
+      <label class="row">
+        <span>Nieuws zachter zetten</span>
+        <input type="checkbox" id="duckNews" checked>
+      </label>
+      <label class="row">
+        <span>Reclame zachter zetten</span>
+        <input type="checkbox" id="duckAds" checked>
+      </label>
+      <label class="row">
+        <span>Volume tijdens nieuws/reclame</span>
+        <select id="duckLevel">
+          <option value="0">Stil</option>
+          <option value="0.1" selected>Heel zacht</option>
+          <option value="0.25">Zacht</option>
+        </select>
+      </label>
+      <label class="row">
+        <span>Volume gelijk trekken</span>
+        <input type="checkbox" id="leveler" checked>
+      </label>
+    </section>
+
+    <p class="hint">Bij twijfel blijft het geluid aan: je mist geen muziek.</p>
+  </main>
+
+  <audio id="audio" preload="none"></audio>
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
