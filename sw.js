@@ -1,5 +1,5 @@
 // Bewaart alleen de app zelf offline; de radiostream gaat altijd live.
-const CACHE = "radiofix-v2";
+const CACHE = "radiofix-v3";
 const FILES = ["./", "index.html", "style.css", "app.js", "config.js", "manifest.webmanifest", "icons/icon.svg", "icons/icon-192.png", "icons/icon-512.png"];
 
 self.addEventListener("install", (e) => {
@@ -13,7 +13,7 @@ self.addEventListener("fetch", (e) => {
   if (url.origin !== location.origin) return; // stream en NPO-info nooit cachen
   // Eerst online (nieuwste versie), offline terugvallen op cache.
   e.respondWith(
-    fetch(e.request)
+    fetch(e.request, { cache: "no-cache" })
       .then((res) => { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(e.request, copy)); return res; })
       .catch(() => caches.match(e.request))
   );
