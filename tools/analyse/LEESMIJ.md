@@ -14,7 +14,8 @@ uitpakken en `WHISPER_DIR` naar die map laten wijzen.
 2. **Tijdlijn**: `python3 tijdlijn.py rec` (nummers en titels, in audio-seconden; dit schrijft ook `songs.json`).
 3. **Uitschrijven** van alles buiten nummers: `python3 uitschrijven.py rec 0 3000`.
    Reclames zijn goed te herkennen ("korting", "punt nl", merknamen).
-4. **Kenmerken** berekenen met precies de code van de app:
+4. **Kenmerken** berekenen met precies de code van de app (let op de ondergrens `FLOOR` in
+   `detector-core.js`; met de omgevingsvariabele `FLOOR=...` kun je andere waarden proberen):
    `ffmpeg -i rec/stream.mp3 -ac 1 -ar 48000 -f f32le - | node ../features.js 48000 rec.f32`
 5. **Herhalingen zoeken** in de reclameblokken (wat komt elders terug?):
    `python3 herhalingen.py rec.f32 0.8 0.8 '[[1590,1760],[1930,2140]]'`.

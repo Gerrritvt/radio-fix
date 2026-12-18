@@ -13,6 +13,9 @@
   const FPS = 50;          // frames per seconde (hop 20 ms)
   const BANDS = 32;
   const FMIN = 200, FMAX = 6000;
+  // Ondergrens per band (log10-energie). Zonder ondergrens domineren stiltes (tot -8) de
+  // vergelijking: dan lijkt alles met een korte stilte op elkaar. Mediaan van de stream: ~1,8.
+  const FLOOR = typeof globalThis !== "undefined" && globalThis.DETECTOR_FLOOR !== undefined ? globalThis.DETECTOR_FLOOR : 0;
 
   function fftSizeFor(sr) { return sr >= 32000 ? 4096 : 2048; }
 
@@ -97,7 +100,7 @@
       for (let b = 0; b < BANDS; b++) {
         let e = 0;
         for (let k = this.bandLo[b]; k < this.bandHi[b]; k++) e += re[k] * re[k] + im[k] * im[k];
-        f[b] = Math.log10(e / (this.bandHi[b] - this.bandLo[b]) + 1e-8);
+        f[b] = Math.max(FLOOR, Math.log10(e / (this.bandHi[b] - this.bandLo[b]) + 1e-8));
       }
       return f;
     }
@@ -234,7 +237,7 @@
     return d;
   }
 
-  const api = { FPS, BANDS, FMIN, FMAX, HIST, FeatureExtractor, Matcher, prepareTemplate, similarity };
+  const api = { FPS, BANDS, FMIN, FMAX, FLOOR, HIST, FeatureExtractor, Matcher, prepareTemplate, similarity };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.DetectorCore = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

@@ -2,6 +2,7 @@
 // Gebruik: ffmpeg -i opname.mp3 -ac 2 -ar 48000 -f f32le - | node tools/simulate.js 48000 [startsec]
 // Print elke melding ("hit") met de tijd in de opname.
 const path = require("path");
+if (process.env.FLOOR !== undefined) globalThis.DETECTOR_FLOOR = Number(process.env.FLOOR);
 const sr = Number(process.argv[2]), offset = Number(process.argv[3] || 0);
 globalThis.window = globalThis;
 require(path.join(__dirname, "../jingles.js"));

@@ -347,11 +347,14 @@
     update();
   }
 
-  // Wat hoor je op dit moment (rekening houdend met de vertraging van de stream)?
+  // Wat hoor je op dit moment? De vertraging van de stream is niet precies bekend
+  // (zie config.js), dus een nummer telt van het vroegst tot het laatst mogelijke moment.
   function computeNow() {
-    const heard = Date.now() - cfg.streamDelaySec * 1000;
+    const nowMs = Date.now();
     const m = cfg.songMarginSec * 1000;
-    const t = tracks.find((t) => heard >= t.start - m && heard <= t.end + m);
+    const t = tracks.find((t) =>
+      nowMs >= t.start + cfg.streamDelayMinSec * 1000 - m &&
+      nowMs <= t.end + cfg.streamDelayMaxSec * 1000 + m);
     if (t) return { kind: "music", title: t.title, artist: t.artist, key: t.start };
     return { kind: "unknown", title: "", artist: "" };
   }

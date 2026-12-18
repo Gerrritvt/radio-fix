@@ -24,7 +24,7 @@ class JingleDetector extends AudioWorkletProcessor {
     this.fx = new DetectorCore.FeatureExtractor(sampleRate);
     this.matcher = new DetectorCore.Matcher([]);
     this.meta = {};                    // id -> { role, threshold }
-    this.learnThreshold = o.learnThreshold || 0.65;
+    this.learnThreshold = o.learnThreshold || 0.75;
     this.learnEnabled = o.learn !== false;
     for (const t of o.templates || []) this.addTemplate(t);
     this.mono = new Float32Array(128);

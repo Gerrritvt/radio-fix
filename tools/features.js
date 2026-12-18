@@ -1,6 +1,7 @@
 // Gebruik: ffmpeg -i opname.mp3 -ac 1 -ar 48000 -f f32le - | node tools/features.js 48000 uit.f32
 // Schrijft de frames (50 per seconde, 32 banden, float32) naar uit.f32.
 const fs = require("fs");
+if (process.env.FLOOR !== undefined) globalThis.DETECTOR_FLOOR = Number(process.env.FLOOR);
 const { FeatureExtractor, BANDS } = require("../detector-core.js");
 const sr = Number(process.argv[2]), out = fs.openSync(process.argv[3], "w");
 const fx = new FeatureExtractor(sr);
