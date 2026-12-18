@@ -1,4 +1,4 @@
 [
  {"id": "ster-tussen", "role": "sep", "label": "STER-tussengeluid", "short": "tussen", "threshold": 0.75, "ref": [1655.70, 1656.60]},
- {"id": "ster-eind", "role": "end", "label": "STER-eindjingle", "short": "eind", "threshold": 0.8, "ref": [1748.86, 1751.80]}
+ {"id": "ster-eind", "role": "end", "label": "STER-eindjingle", "short": "eind", "threshold": 0.55, "ref": [1748.86, 1751.80]}
 ]

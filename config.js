@@ -1,13 +1,21 @@
-// Instellingen die nog geverifieerd moeten worden tegen de echte NPO-bronnen.
+// Instellingen, gemeten tegen de echte NPO-bronnen (zie CLAUDE.md).
 window.RADIO_CONFIG = {
   // Live stream van NPO Radio 2 (MP3).
   streamUrl: "https://icecast.omroep.nl/radio2-bb-mp3",
 
   // Bron voor "wat speelt er nu": lijst gedraaide nummers van NPO Radio 2.
   nowPlayingUrl: "https://www.nporadio2.nl/api/tracks",
+  // Programma en presentator (bovenin en tussen de nummers).
+  programmeUrl: "https://www.nporadio2.nl/api/miniplayer/info?channel=npo-radio-2",
 
   // Hoe vaak de "nu"-info opgehaald wordt (ms).
   pollMs: 5000,
+
+  // Titels meelezen uit de stream zelf (ICY), via de zuinige AAC-stream van 32 kbps
+  // (~15 MB per uur extra). De titel wisselt precies als een nummer begint; de tracklijst
+  // meldt het soms pas ~30 s later. lagMaxSec: hoe lang na het eind (live) het nummer in de
+  // app nog kan doorklinken (Icecast-buffer van ~22 s plus marge).
+  icy: { url: "https://icecast.omroep.nl/radio2-sb-aac", idlePattern: "NPO Radio ?2", lagMaxSec: 30 },
 
   // Hoeveel seconden je de stream later hoort dan de tijden in de NPO-tracklijst.
   // Gemeten 18-12: de live-kant van de stream loopt ~8 s achter, en Icecast stuurt bij
@@ -19,20 +27,37 @@ window.RADIO_CONFIG = {
   // Extra marge rond begin/eind van een nummer.
   songMarginSec: 4,
 
-  // Nieuws: begint rond het hele uur. Venster in seconden t.o.v. hh:00:00,
-  // inclusief de vertraging van de stream. Wordt bijgesteld na testen.
-  // Gemeten 18-12 10:00: nieuws liep ca. hh:00:35 - hh:03:10 (streamtijd).
-  news: { startOffsetSec: 30, durationSec: 170 },
+  // Zoveel seconden hoor je de app achter op de live-kant van de stream (Icecast-buffer bij
+  // het verbinden; haperingen daarna meet de app zelf).
+  bufferLagSec: 22,
+
+  // Vaste onderdelen rond het uur, in seconden na het hele uur, gemeten aan de live-kant van
+  // de stream. Er is geen vast geluidje voor nieuws, weer of verkeer gevonden, dus dit is een
+  // schatting op tijd. Telt alleen als er geen nummer speelt en geen reclame herkend is.
+  // Gemeten 18-12 (live-kant):
+  //   nieuws 10:00:35-10:03:10, 11:01:41-11:04:33, 11:58:51-12:00:58, 17:02:50-17:04:46
+  //     (om 17:00 eerst STER tot 17:02:30, aankondiging DJ, weer aan het eind 17:04:34-17:04:46)
+  //   verkeer 17:05:46-17:06:18 (na het nieuws), 16:31:40-16:32:23 (halfuur)
+  //   weer door de DJ 16:31:03-16:31:19 (halfuur)
+  // slot (alleen nieuws): het hele uur waar het bulletin bij hoort.
+  schedule: [
+    { kind: "news",    from: -75,  to: 290, slot: 0 },
+    { kind: "traffic", from: 290,  to: 400 },
+    { kind: "weather", from: 1845, to: 1895 },
+    { kind: "traffic", from: 1895, to: 2000 },
+  ],
 
   // Automatisch herkende reclame (zie jingles.js en detector-worklet.js).
   // Gemeten 18-12: tussen twee STER-tussengeluiden zit maximaal ~31 s (reclame van 30 s).
-  // quietAfterSec: zo lang stil na het laatste reclamesignaal als de eindjingle gemist wordt.
-  // maxSec: nooit langer stil dan dit per blok (blokken duurden 2,5 en 3,2 min).
+  // quietAfterSec: zo lang reclame na het laatste reclamesignaal als de eindjingle gemist wordt.
+  // (Om 17:02 praatte de DJ door de eindjingle heen en begon het nieuws 28 s na het laatste
+  // tussengeluid; met 50 s viel het begin van het nieuws weg.)
+  // maxSec: nooit langer reclame dan dit per blok (blokken duurden 2,5 tot 4,3 min).
   // learnThreshold: drempel voor geleerde reclames (0-1). Gemeten buiten reclameblokken en
   // buiten nummers: max 0.60; een herhaalde reclame scoort 0.96-0.99.
   // Een nieuw nummer zet het geluid altijd meteen weer aan.
-  ads: { quietAfterSec: 50, maxSec: 360, learnThreshold: 0.75 },
+  ads: { quietAfterSec: 32, maxSec: 360, learnThreshold: 0.75 },
 
   // Zelfde nummer als ?v= in index.html: voor de bestanden van de AudioWorklet.
-  assetVersion: 6,
+  assetVersion: 7,
 };

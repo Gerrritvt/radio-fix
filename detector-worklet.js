@@ -7,8 +7,7 @@
 //   "learned" begin van een reclame die we eerder hoorden     -> reclame
 //
 // Leren: na een tussengeluid begint een reclame. Komt binnen 5-75 s weer een
-// tussengeluid of de eindjingle, dan was het zeker een reclame, en onthouden we de
-// eerste seconden ervan. Begint een blok later met die reclame, dan herkennen we
+// tussengeluid, dan was het zeker een reclame, en onthouden we de eerste seconden ervan. Begint een blok later met die reclame, dan herkennen we
 // hem meteen (er is geen jingle aan het begin van een blok).
 /* global DetectorCore, sampleRate, currentTime */
 const FPS = DetectorCore.FPS;
@@ -98,9 +97,11 @@ class JingleDetector extends AudioWorkletProcessor {
   }
 
   // Een STER-markering gehoord: bevestig de vorige kandidaat en begin eventueel een nieuwe.
+  // Alleen een volgend tussengeluid bevestigt: na het laatste tussengeluid van een blok komt soms
+  // geen reclame meer maar de DJ, die door de eindjingle heen praat (gemeten 18-12 om 17:02).
   marker(role) {
     const p = this.pending;
-    if (p && p.frames) {
+    if (role === "sep" && p && p.frames) {
       const len = this.frameNo - p.start;
       if (len >= LEARN_MIN && len <= LEARN_MAX) this.learn(p.frames);
     }
