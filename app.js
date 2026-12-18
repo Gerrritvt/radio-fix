@@ -8,7 +8,7 @@
   // ---------- instellingen ----------
   const SETTINGS_KEY = "radiofix.settings";
   const settings = Object.assign(
-    { duckNews: true, duckLevel: 0.1, leveler: true, muteMin: 3 },
+    { duckNews: true, duckLevel: 0.1, leveler: true, muteMin: 3, autoAd: true },
     JSON.parse(localStorage.getItem(SETTINGS_KEY) || "{}")
   );
   const saveSettings = () => localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
@@ -16,12 +16,14 @@
   $("duckNews").checked = settings.duckNews;
   $("duckLevel").value = String(settings.duckLevel);
   $("leveler").checked = settings.leveler;
+  $("autoAd").checked = settings.autoAd;
 
-  for (const id of ["duckNews", "leveler"]) {
+  for (const id of ["duckNews", "leveler", "autoAd"]) {
     $(id).addEventListener("change", (e) => {
       settings[id] = e.target.checked;
       saveSettings();
       if (id === "leveler") applyLeveler();
+      if (id === "autoAd" && !settings.autoAd) autoAdUntil = 0;
       update();
     });
   }
@@ -64,6 +66,7 @@
       master.connect(ctx.destination);
       webAudioOk = true;
       applyLeveler();
+      setupDetector();
     } catch (err) {
       console.warn("Web Audio niet beschikbaar, val terug op gewoon afspelen", err);
       webAudioOk = false;
@@ -80,6 +83,144 @@
     } else {
       source.connect(master);
     }
+    if (detector) source.connect(detector);
+  }
+
+  // ---------- automatisch reclame herkennen ----------
+  // Een AudioWorklet (detector-worklet.js) luistert mee, vóór de volumeknop, dus ook als
+  // het geluid zacht staat, en vergelijkt het geluid met vingerafdrukken (jingles.js):
+  //  - STER-tussengeluid (tussen twee reclames)  -> stil, en dat blijft zo zolang ze komen
+  //  - STER-eindjingle                           -> weer aan
+  //  - een eerder geleerde reclame               -> stil (een blok begint zonder jingle)
+  // Het geluid gaat weer aan bij: de eindjingle, een nieuw nummer, cfg.ads.quietAfterSec
+  // zonder nieuw reclamesignaal, of na in totaal cfg.ads.maxSec.
+  let detector = null;
+  let detectorState = "uit";          // "uit" | "laden" | "actief" | "niet beschikbaar"
+  let autoAdSince = 0;
+  let autoAdUntil = 0;
+  let autoAdTrack = null;             // nummer dat speelde toen de reclame begon
+  const builtin = (window.RADIO_JINGLES && window.RADIO_JINGLES.templates) || [];
+  const LEARNED_KEY = "radiofix.learnedAds";
+  const MAX_LEARNED = 80;
+  let learned = loadLearned();        // [{ id, q (ingepakte frames), n (keer herkend), last }]
+  const logLines = [];
+
+  function log(text) {
+    const t = new Date().toLocaleTimeString("nl-NL", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+    logLines.unshift(`${t}  ${text}`);
+    logLines.length = Math.min(logLines.length, 60);
+    $("log").textContent = logLines.join("\n");
+  }
+
+  // Geleerde reclames compact bewaren: 1 byte per getal (stapjes van 1/16).
+  function packFrames(frames) {
+    const q = new Int8Array(frames.length);
+    for (let i = 0; i < frames.length; i++) q[i] = Math.max(-128, Math.min(127, Math.round(frames[i] * 16)));
+    return btoa(String.fromCharCode.apply(null, new Uint8Array(q.buffer)));
+  }
+  function unpackFrames(str) {
+    const bin = atob(str), out = new Array(bin.length);
+    for (let i = 0; i < bin.length; i++) { const v = bin.charCodeAt(i); out[i] = (v > 127 ? v - 256 : v) / 16; }
+    return out;
+  }
+  function loadLearned() {
+    try { const v = JSON.parse(localStorage.getItem(LEARNED_KEY) || "[]"); return Array.isArray(v) ? v : []; }
+    catch { return []; }
+  }
+  function saveLearned() {
+    try { localStorage.setItem(LEARNED_KEY, JSON.stringify(learned)); } catch (err) { console.warn(err); }
+  }
+  function learnedTemplate(l) {
+    return { id: l.id, role: "learned", threshold: cfg.ads.learnThreshold, frames: unpackFrames(l.q) };
+  }
+  function addLearned(tpl) {
+    learned.push({ id: tpl.id, q: packFrames(tpl.frames), n: 0, last: Date.now() });
+    if (learned.length > MAX_LEARNED) {
+      // Langst niet meer gehoorde reclame vergeten.
+      learned.sort((x, y) => y.last - x.last);
+      for (const old of learned.splice(MAX_LEARNED)) detector && detector.port.postMessage({ type: "remove", id: old.id });
+    }
+    saveLearned();
+    log(`Reclame geleerd (nu ${learned.length})`);
+  }
+  function forgetLearned() {
+    learned = [];
+    saveLearned();
+    if (detector) detector.port.postMessage({ type: "forget" });
+    log("Geleerde reclames vergeten");
+    update();
+  }
+  $("forget").addEventListener("click", () => {
+    if (confirm("Alle geleerde reclames vergeten?")) forgetLearned();
+  });
+
+  async function setupDetector() {
+    if (detector || !builtin.length) return;
+    if (!ctx.audioWorklet || typeof AudioWorkletNode === "undefined") {
+      detectorState = "niet beschikbaar";
+      return;
+    }
+    detectorState = "laden";
+    try {
+      const v = cfg.assetVersion;
+      await ctx.audioWorklet.addModule(`detector-core.js?v=${v}`);
+      await ctx.audioWorklet.addModule(`detector-worklet.js?v=${v}`);
+      const templates = builtin.map(({ id, role, threshold, frames }) => ({ id, role, threshold, frames }))
+        .concat(learned.map(learnedTemplate));
+      const node = new AudioWorkletNode(ctx, "jingle-detector", {
+        numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1],
+        processorOptions: { templates, learnThreshold: cfg.ads.learnThreshold },
+      });
+      node.port.onmessage = (e) => onDetector(e.data);
+      // Stille uitgang naar de luidspreker, zodat de browser de node blijft draaien.
+      const sink = ctx.createGain();
+      sink.gain.value = 0;
+      node.connect(sink).connect(ctx.destination);
+      detector = node;
+      source.connect(detector);
+      detectorState = "actief";
+      log(`Reclameherkenning gestart (${learned.length} reclames geleerd)`);
+    } catch (err) {
+      console.warn("Reclameherkenning kon niet starten", err);
+      detectorState = "niet beschikbaar";
+      log("Reclameherkenning kon niet starten");
+    }
+    update();
+  }
+
+  let lastPeaks = {};
+  function onDetector(msg) {
+    if (msg.type === "stats") { lastPeaks = msg.peak || {}; return; }
+    if (msg.type === "learned") { addLearned(msg.template); update(); return; }
+    if (msg.type !== "hit") return;
+    let label = msg.id;
+    if (msg.role === "learned") {
+      label = "Bekende reclame";
+      const l = learned.find((x) => x.id === msg.id);
+      if (l) { l.n++; l.last = Date.now(); saveLearned(); }
+    } else {
+      const j = builtin.find((x) => x.id === msg.id);
+      if (j) label = j.label;
+    }
+    const pct = ` (${Math.round(msg.score * 100)}%)`;
+    if (!settings.autoAd || !playing) { log(`${label}${pct}`); return; }
+    const t = Date.now();
+    if (msg.role === "end") {
+      log(`${label}${pct}` + (t < autoAdUntil ? ": weer aan" : ""));
+      autoAdUntil = 0;
+    } else {
+      // Een geleerde reclame tijdens een nummer: niets doen (misschien gebruikt een reclame dat nummer).
+      if (msg.role === "learned" && now.kind === "music") { log(`${label} tijdens nummer: genegeerd${pct}`); return; }
+      if (t >= autoAdUntil) {
+        autoAdSince = t;
+        autoAdTrack = now.kind === "music" ? now.key : null;
+        log(`${label}${pct}: stil`);
+      } else {
+        log(`${label}${pct}`);
+      }
+      autoAdUntil = Math.min(t + cfg.ads.quietAfterSec * 1000, autoAdSince + cfg.ads.maxSec * 1000);
+    }
+    update();
   }
 
   let lastTarget = null;
@@ -141,6 +282,7 @@
     currentAudio.removeAttribute("src");
     currentAudio.load();
     playing = false;
+    autoAdUntil = 0;
     update();
   }
 
@@ -205,12 +347,15 @@
     update();
   }
 
-  // Wat hoor je op dit moment (rekening houdend met de vertraging van de stream)?
+  // Wat hoor je op dit moment? De vertraging van de stream is niet precies bekend
+  // (zie config.js), dus een nummer telt van het vroegst tot het laatst mogelijke moment.
   function computeNow() {
-    const heard = Date.now() - cfg.streamDelaySec * 1000;
+    const nowMs = Date.now();
     const m = cfg.songMarginSec * 1000;
-    const t = tracks.find((t) => heard >= t.start - m && heard <= t.end + m);
-    if (t) return { kind: "music", title: t.title, artist: t.artist };
+    const t = tracks.find((t) =>
+      nowMs >= t.start + cfg.streamDelayMinSec * 1000 - m &&
+      nowMs <= t.end + cfg.streamDelayMaxSec * 1000 + m);
+    if (t) return { kind: "music", title: t.title, artist: t.artist, key: t.start };
     return { kind: "unknown", title: "", artist: "" };
   }
 
@@ -228,6 +373,8 @@
   function cancelMutes() {
     timedMuteUntil = 0;
     adMuteUntil = 0;
+    if (Date.now() < autoAdUntil) log("Handmatig weer harder");
+    autoAdUntil = 0;
     overrideUntil = Date.now() + 5 * 60 * 1000;
     update();
   }
@@ -253,6 +400,15 @@
   function decide() {
     now = computeNow();
     if (now.kind === "music") adMuteUntil = 0; // nummer begint: reclame-stand vervalt
+    // Automatisch herkende reclame vervalt zodra er een (nieuw) nummer begint.
+    if (now.kind === "music" && autoAdUntil && now.key !== autoAdTrack) {
+      log("Nummer begint: weer aan");
+      autoAdUntil = 0;
+    }
+    if (autoAdUntil && Date.now() >= autoAdUntil) {
+      log("Geen reclame meer gehoord: weer aan");
+      autoAdUntil = 0;
+    }
     const left = timedMuteUntil - Date.now();
     if (left > 0) {
       const m = Math.floor(left / 60000), sec = Math.ceil((left % 60000) / 1000);
@@ -263,6 +419,7 @@
     if (now.kind === "music") return { duck: false, reason: "Muziek" };
     if (now.kind === "dj") return { duck: false, reason: "DJ" };
     if (Date.now() < adMuteUntil) return { duck: true, reason: "Reclame (tot volgende nummer)" };
+    if (settings.autoAd && Date.now() < autoAdUntil) return { duck: true, reason: "Reclame (automatisch herkend)" };
     if (settings.duckNews && now.kind === "news") return { duck: true, reason: "Nieuws" };
     if (settings.duckNews && now.kind === "unknown" && inNewsWindow()) {
       return { duck: true, reason: "Nieuws (rond het hele uur)" };
@@ -285,6 +442,14 @@
     $("muteBtn").hidden = !playing || timedMuteUntil > Date.now();
     $("muteBtn").textContent = `Stil voor ${settings.muteMin} min`;
 
+    $("detectorInfo").textContent = !settings.autoAd ? "uit"
+      : !playing ? "start bij afspelen"
+      : detectorState === "actief" ? `actief · ${learned.length} reclames geleerd`
+      : detectorState === "laden" ? "starten…"
+      : webAudioOk ? "niet beschikbaar op dit toestel" : "niet beschikbaar (geen toegang tot het geluid)";
+
+    $("scores").textContent = detectorState === "actief" && playing ? peaksText() : "";
+
     $("title").textContent = now.title || (playing ? "NPO Radio 2" : "—");
     $("artist").textContent = now.artist || "";
 
@@ -295,6 +460,14 @@
         artwork: [{ src: "icons/icon-512.png", sizes: "512x512", type: "image/png" }],
       });
     }
+  }
+
+  // Live scores in het logboek: handig om te zien of de herkenning meeluistert.
+  function peaksText() {
+    const pct = (v) => `${Math.max(0, Math.round((v || 0) * 100))}%`;
+    const parts = builtin.map((j) => `${j.short || j.label} ${pct(lastPeaks[j.id])}`);
+    if (learned.length) parts.push(`geleerd ${pct(lastPeaks.learned)}`);
+    return "Nu gemeten: " + parts.join(" · ");
   }
 
   if ("mediaSession" in navigator) {
