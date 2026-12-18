@@ -7,7 +7,7 @@
   <title>Radio Fix</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="style.css?v=4">
+  <link rel="stylesheet" href="style.css?v=5">
 </head>
 <body>
   <main>
@@ -30,6 +30,7 @@
     <button id="play" class="play" aria-label="Afspelen">▶</button>
 
     <section class="controls">
+      <button id="muteBtn" class="secondary" hidden>Stil voor 3 min</button>
       <button id="adBtn" class="secondary" hidden>Reclame? Stil tot volgende nummer</button>
       <button id="override" class="secondary" hidden>Toch harder zetten</button>
     </section>
@@ -38,6 +39,16 @@
       <label class="row">
         <span>Nieuws zachter zetten</span>
         <input type="checkbox" id="duckNews" checked>
+      </label>
+      <label class="row">
+        <span>"Stil voor"-knop</span>
+        <select id="muteMin">
+          <option value="1">1 min</option>
+          <option value="2">2 min</option>
+          <option value="3">3 min</option>
+          <option value="5">5 min</option>
+          <option value="10">10 min</option>
+        </select>
       </label>
       <label class="row">
         <span>Volume tijdens nieuws/reclame</span>
@@ -54,10 +65,11 @@
     </section>
 
     <p class="hint">Bij twijfel blijft het geluid aan: je mist geen muziek.</p>
+    <p class="hint">Sneltoets: ⏭ in de meldingsbalk of op je koptelefoon = stil, ⏮ = weer harder.</p>
   </main>
 
   <audio id="audio" preload="none"></audio>
-  <script src="config.js?v=4"></script>
-  <script src="app.js?v=4"></script>
+  <script src="config.js?v=5"></script>
+  <script src="app.js?v=5"></script>
 </body>
 </html>

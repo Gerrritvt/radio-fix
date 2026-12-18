@@ -8,7 +8,7 @@
   // ---------- instellingen ----------
   const SETTINGS_KEY = "radiofix.settings";
   const settings = Object.assign(
-    { duckNews: true, duckAds: true, duckLevel: 0.1, leveler: true },
+    { duckNews: true, duckLevel: 0.1, leveler: true, muteMin: 3 },
     JSON.parse(localStorage.getItem(SETTINGS_KEY) || "{}")
   );
   const saveSettings = () => localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
@@ -25,6 +25,12 @@
       update();
     });
   }
+  $("muteMin").value = String(settings.muteMin);
+  $("muteMin").addEventListener("change", (e) => {
+    settings.muteMin = Number(e.target.value);
+    saveSettings();
+    update();
+  });
   $("duckLevel").addEventListener("change", (e) => {
     settings.duckLevel = Number(e.target.value);
     saveSettings();
@@ -153,9 +159,7 @@
 
   // ---------- handmatig toch harder ----------
   $("override").addEventListener("click", () => {
-    overrideUntil = Date.now() + 5 * 60 * 1000;
-    adMuteUntil = 0;
-    update();
+    cancelMutes();
   });
 
   // ---------- wat speelt er nu ----------
@@ -213,6 +217,22 @@
   // ---------- reclameknop ----------
   // Stil tot het volgende nummer begint (of na maximaal 6 minuten).
   let adMuteUntil = 0;
+  let timedMuteUntil = 0;
+
+  // Stil voor X minuten (knop, meldingsbalk, of 'volgende' op je koptelefoon).
+  function muteForMinutes() {
+    timedMuteUntil = Date.now() + settings.muteMin * 60 * 1000;
+    overrideUntil = 0;
+    update();
+  }
+  function cancelMutes() {
+    timedMuteUntil = 0;
+    adMuteUntil = 0;
+    overrideUntil = Date.now() + 5 * 60 * 1000;
+    update();
+  }
+  $("muteBtn").addEventListener("click", muteForMinutes);
+
   $("adBtn").addEventListener("click", () => {
     adMuteUntil = Date.now() + 6 * 60 * 1000;
     overrideUntil = 0;
@@ -233,6 +253,12 @@
   function decide() {
     now = computeNow();
     if (now.kind === "music") adMuteUntil = 0; // nummer begint: reclame-stand vervalt
+    const left = timedMuteUntil - Date.now();
+    if (left > 0) {
+      const m = Math.floor(left / 60000), sec = Math.ceil((left % 60000) / 1000);
+      const txt = sec === 60 ? `${m + 1}:00` : `${m}:${String(sec).padStart(2, "0")}`;
+      return { duck: true, level: 0, reason: `Stil nog ${txt}` };
+    }
     if (Date.now() < overrideUntil) return { duck: false, reason: "Handmatig harder" };
     if (now.kind === "music") return { duck: false, reason: "Muziek" };
     if (now.kind === "dj") return { duck: false, reason: "DJ" };
@@ -245,17 +271,19 @@
   }
 
   function update() {
-    const { duck, reason } = decide();
-    if (playing) setVolume(duck ? settings.duckLevel : 1);
+    const { duck, reason, level } = decide();
+    if (playing) setVolume(duck ? (level ?? settings.duckLevel) : 1);
 
     $("play").textContent = playing ? "■" : "▶";
     $("play").setAttribute("aria-label", playing ? "Stoppen" : "Afspelen");
     $("statusDot").className = "dot" + (playing ? (duck ? " duck" : " ok") : "");
     $("statusText").textContent = playing
-      ? (duck ? `Zachter: ${reason}` : reason)
+      ? (duck ? (level === 0 ? reason : `Zachter: ${reason}`) : reason)
       : "Gestopt";
     $("override").hidden = !(playing && duck);
     $("adBtn").hidden = !playing || duck || now.kind === "music";
+    $("muteBtn").hidden = !playing || timedMuteUntil > Date.now();
+    $("muteBtn").textContent = `Stil voor ${settings.muteMin} min`;
 
     $("title").textContent = now.title || (playing ? "NPO Radio 2" : "—");
     $("artist").textContent = now.artist || "";
@@ -273,6 +301,10 @@
     navigator.mediaSession.setActionHandler("play", () => start());
     navigator.mediaSession.setActionHandler("pause", () => stop());
     navigator.mediaSession.setActionHandler("stop", () => stop());
+    // Sneltoetsen in de meldingsbalk, op het vergrendelscherm en op je koptelefoon:
+    // 'volgende' = stil voor X minuten, 'vorige' = weer harder.
+    try { navigator.mediaSession.setActionHandler("nexttrack", () => muteForMinutes()); } catch {}
+    try { navigator.mediaSession.setActionHandler("previoustrack", () => cancelMutes()); } catch {}
   }
 
   setInterval(update, 1000);
