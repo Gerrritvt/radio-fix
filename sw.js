@@ -1,5 +1,5 @@
 // Bewaart alleen de app zelf offline; de radiostream gaat altijd live.
-const CACHE = "radiofix-v1";
+const CACHE = "radiofix-v2";
 const FILES = ["./", "index.html", "style.css", "app.js", "config.js", "manifest.webmanifest", "icons/icon.svg", "icons/icon-192.png", "icons/icon-512.png"];
 
 self.addEventListener("install", (e) => {

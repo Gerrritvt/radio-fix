@@ -14,11 +14,10 @@
   const saveSettings = () => localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
 
   $("duckNews").checked = settings.duckNews;
-  $("duckAds").checked = settings.duckAds;
   $("duckLevel").value = String(settings.duckLevel);
   $("leveler").checked = settings.leveler;
 
-  for (const id of ["duckNews", "duckAds", "leveler"]) {
+  for (const id of ["duckNews", "leveler"]) {
     $(id).addEventListener("change", (e) => {
       settings[id] = e.target.checked;
       saveSettings();
@@ -155,22 +154,70 @@
   // ---------- handmatig toch harder ----------
   $("override").addEventListener("click", () => {
     overrideUntil = Date.now() + 5 * 60 * 1000;
+    adMuteUntil = 0;
     update();
   });
 
   // ---------- wat speelt er nu ----------
+  // NPO geeft een lijst nummers met begin- en eindtijd (Nederlandse tijd).
+  // Tussen twee nummers in zit DJ, reclame of nieuws: dat is "onbekend".
+  let tracks = [];
+
+  function parseNpoTime(s) {
+    // "2026-12-18T09:53:49" in Nederlandse tijd -> ms sinds epoch.
+    const [d, t] = s.split("T");
+    const [Y, M, D] = d.split("-").map(Number);
+    const [h, m, sec] = t.split(":").map(Number);
+    const asUtc = Date.UTC(Y, M - 1, D, h, m, sec);
+    const offset = amsterdamOffsetMs(asUtc);
+    return asUtc - offset;
+  }
+  function amsterdamOffsetMs(utcMs) {
+    const parts = new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Europe/Amsterdam", hourCycle: "h23",
+      year: "numeric", month: "2-digit", day: "2-digit",
+      hour: "2-digit", minute: "2-digit", second: "2-digit",
+    }).formatToParts(new Date(utcMs)).reduce((o, p) => (o[p.type] = p.value, o), {});
+    const local = Date.UTC(+parts.year, +parts.month - 1, +parts.day, +parts.hour, +parts.minute, +parts.second);
+    return local - utcMs;
+  }
+
   async function pollNowPlaying() {
     if (!cfg.nowPlayingUrl) return;
     try {
       const res = await fetch(cfg.nowPlayingUrl, { cache: "no-store" });
       if (!res.ok) throw new Error("HTTP " + res.status);
-      now = window.parseNowPlaying ? window.parseNowPlaying(await res.json()) : now;
+      const json = await res.json();
+      tracks = (json.data || []).map((t) => ({
+        start: parseNpoTime(t.startdatetime),
+        end: parseNpoTime(t.enddatetime),
+        artist: t.artist || "",
+        title: t.title || "",
+      }));
     } catch (err) {
       // Geen info = onbekend = geluid blijft aan.
-      now = { kind: "unknown", title: "", artist: "" };
+      tracks = [];
     }
     update();
   }
+
+  // Wat hoor je op dit moment (rekening houdend met de vertraging van de stream)?
+  function computeNow() {
+    const heard = Date.now() - cfg.streamDelaySec * 1000;
+    const m = cfg.songMarginSec * 1000;
+    const t = tracks.find((t) => heard >= t.start - m && heard <= t.end + m);
+    if (t) return { kind: "music", title: t.title, artist: t.artist };
+    return { kind: "unknown", title: "", artist: "" };
+  }
+
+  // ---------- reclameknop ----------
+  // Stil tot het volgende nummer begint (of na maximaal 6 minuten).
+  let adMuteUntil = 0;
+  $("adBtn").addEventListener("click", () => {
+    adMuteUntil = Date.now() + 6 * 60 * 1000;
+    overrideUntil = 0;
+    update();
+  });
 
   function inNewsWindow(date = new Date()) {
     const secIntoHour = date.getMinutes() * 60 + date.getSeconds();
@@ -184,15 +231,17 @@
   // ---------- beslissen: zachter of niet ----------
   // Hoofdregel: bij twijfel blijft het geluid aan.
   function decide() {
+    now = computeNow();
+    if (now.kind === "music") adMuteUntil = 0; // nummer begint: reclame-stand vervalt
     if (Date.now() < overrideUntil) return { duck: false, reason: "Handmatig harder" };
     if (now.kind === "music") return { duck: false, reason: "Muziek" };
     if (now.kind === "dj") return { duck: false, reason: "DJ" };
-    if (settings.duckAds && now.kind === "ad") return { duck: true, reason: "Reclame" };
+    if (Date.now() < adMuteUntil) return { duck: true, reason: "Reclame (tot volgende nummer)" };
     if (settings.duckNews && now.kind === "news") return { duck: true, reason: "Nieuws" };
     if (settings.duckNews && now.kind === "unknown" && inNewsWindow()) {
       return { duck: true, reason: "Nieuws (rond het hele uur)" };
     }
-    return { duck: false, reason: "Live" };
+    return { duck: false, reason: "DJ / tussen de nummers" };
   }
 
   function update() {
@@ -206,6 +255,7 @@
       ? (duck ? `Zachter: ${reason}` : reason)
       : "Gestopt";
     $("override").hidden = !(playing && duck);
+    $("adBtn").hidden = !playing || duck || now.kind === "music";
 
     $("title").textContent = now.title || (playing ? "NPO Radio 2" : "—");
     $("artist").textContent = now.artist || "";
