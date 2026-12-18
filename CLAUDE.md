@@ -21,10 +21,17 @@ geef stappen voor mobiel (Chrome op Android, GitHub in de mobiele browser).
   het versienummer `?v=N` in `index.html` (4 plekken), `assetVersion` in `config.js`
   (voor de worklet-bestanden) **en** in `sw.js` (de `FILES`-lijst plus de `CACHE`-naam).
   GitHub Pages cachet 10 minuten. Zonder dit nummer laadde de telefoon de nieuwe HTML met
-  een oud script, en dan werkte niets meer. Huidige versie: **v7**.
+  een oud script, en dan werkte niets meer. Huidige versie: **v8**.
 - **Pushen vanuit Claude Code cloud**: alleen naar de eigen `claude/...`-werkbranch. Een push naar
   `main` of een andere branch wordt door de omgeving geweigerd (403). Live zetten gaat dus via
   een pull request die de gebruiker op de telefoon merget (GitHub in de mobiele browser).
+- **Niet in zoekmachines**: `<meta name="robots" content="noindex, nofollow">` in `index.html` en
+  `stabiel/index.html` (v8). De gebruiker twijfelt of een openbare NPO-speler die reclame zachter
+  zet mag; de site is alleen voor eigen gebruik bedoeld.
+- **Site offline/online zetten** (gebruiker, op de telefoon): `github.com/Gerrritvt/radio-fix/settings/pages`,
+  Branch `main` → **None** → Save = offline (404, ook `stabiel/` en de app op het startscherm).
+  Weer online: Source "Deploy from a branch", Branch `main`, map `/ (root)`, Save. De API-route
+  `repos/.../pages` is vanuit Claude Code cloud geblokkeerd (403), dus dit kan alleen de gebruiker.
 - **Oude versie** (v5, zonder automatische reclameherkenning) staat als kopie in `stabiel/`:
   https://gerrritvt.github.io/radio-fix/stabiel/ . Eigen service worker met cache-prefix
   `radiofix-stabiel-`; de hoofd-SW ruimt alleen caches met prefix `radiofix-v` op.

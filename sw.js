@@ -1,6 +1,6 @@
 // Bewaart alleen de app zelf offline; de radiostream gaat altijd live.
-const CACHE = "radiofix-v7";
-const FILES = ["./", "index.html", "style.css?v=7", "app.js?v=7", "config.js?v=7", "jingles.js?v=7", "detector-core.js?v=7", "detector-worklet.js?v=7", "manifest.webmanifest", "icons/icon.svg", "icons/icon-192.png", "icons/icon-512.png"];
+const CACHE = "radiofix-v8";
+const FILES = ["./", "index.html", "style.css?v=8", "app.js?v=8", "config.js?v=8", "jingles.js?v=8", "detector-core.js?v=8", "detector-worklet.js?v=8", "manifest.webmanifest", "icons/icon.svg", "icons/icon-192.png", "icons/icon-512.png"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));

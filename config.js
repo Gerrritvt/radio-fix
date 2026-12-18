@@ -59,5 +59,5 @@ window.RADIO_CONFIG = {
   ads: { quietAfterSec: 32, maxSec: 360, learnThreshold: 0.75 },
 
   // Zelfde nummer als ?v= in index.html: voor de bestanden van de AudioWorklet.
-  assetVersion: 7,
+  assetVersion: 8,
 };
