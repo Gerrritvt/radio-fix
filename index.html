@@ -7,7 +7,7 @@
   <title>Radio Fix</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="style.css?v=5">
+  <link rel="stylesheet" href="style.css?v=6">
 </head>
 <body>
   <main>
@@ -37,6 +37,10 @@
 
     <section class="settings">
       <label class="row">
+        <span>Reclame automatisch herkennen<small id="detectorInfo" class="sub">start bij afspelen</small></span>
+        <input type="checkbox" id="autoAd" checked>
+      </label>
+      <label class="row">
         <span>Nieuws zachter zetten</span>
         <input type="checkbox" id="duckNews" checked>
       </label>
@@ -64,12 +68,20 @@
       </label>
     </section>
 
+    <details class="logbox">
+      <summary>Logboek reclameherkenning</summary>
+      <p id="scores" class="scores"></p>
+      <pre id="log">Nog niets gebeurd.</pre>
+      <button id="forget" class="secondary small">Geleerde reclames vergeten</button>
+    </details>
+
     <p class="hint">Bij twijfel blijft het geluid aan: je mist geen muziek.</p>
     <p class="hint">Sneltoets: ⏭ in de meldingsbalk of op je koptelefoon = stil, ⏮ = weer harder.</p>
   </main>
 
   <audio id="audio" preload="none"></audio>
-  <script src="config.js?v=5"></script>
-  <script src="app.js?v=5"></script>
+  <script src="config.js?v=6"></script>
+  <script src="jingles.js?v=6"></script>
+  <script src="app.js?v=6"></script>
 </body>
 </html>
