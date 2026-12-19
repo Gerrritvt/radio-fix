@@ -5,6 +5,11 @@ af en toe. Een nummer mis je nooit.
 
 **Open de app:** https://gerrritvt.github.io/radio-fix/ (in Chrome: ⋮ → *Toevoegen aan startscherm*)
 
+## Zo ziet het eruit
+Bovenaan de speler: wat er nu speelt, of het hard of zacht staat, en de afspeelknop. Daaronder
+**Wat je hoort**, in één oogopslag. Met **Aanpassen** kies je per onderdeel. **Hoe werkt het?** en
+**Geavanceerd** (sneltoetsen, volume gelijk trekken, logboek) zijn dichtgeklapt.
+
 ## Wat wil je horen?
 Per onderdeel een schakelaar. Aan = normaal volume, uit = zachter (stil, heel zacht of zacht).
 
@@ -12,8 +17,8 @@ Per onderdeel een schakelaar. Aan = normaal volume, uit = zachter (stil, heel za
 |---|---|---|
 | Muziek | aan | NPO-tracklijst en de titel in de stream zelf (wisselt precies bij het begin van een nummer) |
 | Nieuws | aan, **hoogstens 1× per 2 uur** (instelbaar: elk uur, per 2, 3 of 4 uur) | rond het hele uur (op tijd geschat), met het weer erbij |
-| Weer | uit | weerpraatje rond half (op tijd geschat) |
-| Verkeer | uit | na het nieuws en rond half (op tijd geschat) |
+| Weer | aan | weerpraatje rond half (op tijd geschat) |
+| Verkeer | aan | na het nieuws en rond half (op tijd geschat) |
 | DJ en tussendoor | uit | alles tussen de nummers dat niets anders is |
 | Reclame | uit | STER-geluidjes tussen en na de reclames, plus reclames die de app geleerd heeft |
 
@@ -29,7 +34,5 @@ het geluid aan.
   het begin van een nummer nooit zacht blijft. Daarnaast vraagt hij elke 3 s de tracklijst op.
 - Weet de app even niet wat er speelt (geen tracklijst én geen titels uit de stream), dan blijft
   het geluid aan. Het **logboek** laat zien waaraan een nummer herkend werd.
-
-**Oude versie** (zonder automatische herkenning): https://gerrritvt.github.io/radio-fix/stabiel/
 
 Technische details en overdracht: zie [CLAUDE.md](CLAUDE.md).

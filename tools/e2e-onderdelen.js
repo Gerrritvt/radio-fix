@@ -66,6 +66,17 @@ function check(name, got, want) {
   await page.goto("http://localhost:8123/?e2e=" + Date.now());
   await page.evaluate(() => localStorage.clear());
   await page.reload();
+
+  // Eenvoudige pagina (v10): de schakelaars zitten achter "Aanpassen", de samenvatting staat er al.
+  const visible = (sel) => page.evaluate((q) => document.querySelector(q).checkVisibility(), sel);
+  check("schakelaars eerst verborgen", String(await visible("#hear-dj")), "false");
+  check("logboek eerst verborgen", String(await visible("#log")), "false");
+  const sum = () => page.evaluate(() => `${document.getElementById("sumOn").textContent} | ${document.getElementById("sumOffWord").textContent}: ${document.getElementById("sumOff").textContent}`);
+  check("samenvatting standaard", await sum(), "Muziek, nieuws (1× per 2 uur), weer en verkeer | Heel zacht: DJ en reclame");
+  await page.click("#adjust > summary");
+  check("na 'Aanpassen' zichtbaar", String(await visible("#hear-dj")), "true");
+  const openAdjust = () => page.evaluate(() => { document.getElementById("adjust").open = true; });
+
   await page.click("#play");
   await page.clock.runFor(3000);
 
@@ -110,6 +121,7 @@ function check(name, got, want) {
   // DJ aan, nieuws uit, stil-stand
   await page.click("#hear-dj");
   await page.click("#hear-news");
+  check("samenvatting na wijzigen", await sum(), "Muziek, weer, verkeer en DJ | Heel zacht: Nieuws en reclame");
   s = await goTo("20:20:00");
   check("DJ aan: tussen nummers hoorbaar", `${s.kind}/${s.vol}`, "DJ en tussendoor/Normaal");
   s = await goTo("21:00:30");
@@ -122,14 +134,18 @@ function check(name, got, want) {
   s = await goTo("21:01:30");
   check("stil voor 3 min", `${s.vol}`, "Stil");
 
-  // Weer en verkeer rond half (geschat op tijd); DJ staat hier aan.
+  // Weer en verkeer rond half (geschat op tijd): standaard aan (v10). DJ staat hier aan.
   s = await goTo("21:31:30");
-  check("weer rond half, uit: zacht", `${s.kind}/${s.vol}`, "Weer/Zachter");
+  check("weer rond half, standaard aan: hoorbaar", `${s.kind}/${s.vol}`, "Weer/Normaal");
   await page.click("#hear-weather");
   s = await goTo("21:31:35");
-  check("weer aan: hoorbaar", `${s.kind}/${s.vol}`, "Weer/Normaal");
+  check("weer uit: zacht", `${s.kind}/${s.vol}`, "Weer/Zachter");
+  await page.click("#hear-traffic");
   s = await goTo("21:32:30");
-  check("verkeer, uit: zacht", `${s.kind}/${s.vol}`, "Verkeer/Zachter");
+  check("verkeer uit: zacht", `${s.kind}/${s.vol}`, "Verkeer/Zachter");
+  await page.click("#hear-traffic");
+  s = await goTo("21:32:40");
+  check("verkeer weer aan: hoorbaar", `${s.kind}/${s.vol}`, "Verkeer/Normaal");
   s = await goTo("21:34:00");
   check("daarna weer DJ (aan)", `${s.kind}/${s.vol}`, "DJ en tussendoor/Normaal");
   await page.click("#hear-weather");
@@ -145,6 +161,7 @@ function check(name, got, want) {
 
   // ICY: de stream zegt al dat er een nummer loopt, de tracklijst nog niet.
   icyTitles = ["NPO Radio 2 - Testprogramma - NPO", ...Array(19).fill(null), "Testartiest - Testnummer", ...Array(9).fill(null)];
+  await openAdjust();
   await page.click("#hear-dj");   // DJ weer uit
   await page.click("#play");
   await page.waitForFunction(() => document.getElementById("kindText").textContent !== "Radio");
@@ -152,6 +169,21 @@ function check(name, got, want) {
   await page.clock.runFor(2000);
   s = await state();
   check("ICY-titel: muziek voordat de tracklijst het weet", `${s.kind}/${s.vol}/${s.title}`, "Muziek/Normaal/Testnummer");
+
+  // Instellingen van v9 (weer en verkeer uit, zonder hearV): eenmalig weer en verkeer aan.
+  await page.click("#play");   // stoppen
+  await page.evaluate(() => localStorage.setItem("radiofix.settings", JSON.stringify({ duckLevel: 0.25, newsEveryH: 2,
+    hear: { music: true, news: true, weather: false, traffic: false, dj: false, ads: false } })));
+  await page.reload();
+  const hearState = () => page.evaluate(() => ({ weather: document.getElementById("hear-weather").checked,
+    traffic: document.getElementById("hear-traffic").checked, dj: document.getElementById("hear-dj").checked,
+    duck: document.querySelector('input[name="duckLevel"]:checked').value, hearV: JSON.parse(localStorage.getItem("radiofix.settings")).hearV }));
+  check("v9-instellingen: weer en verkeer eenmalig aan", JSON.stringify(await hearState()),
+    JSON.stringify({ weather: true, traffic: true, dj: false, duck: "0.25", hearV: 2 }));
+  await openAdjust();
+  await page.click("#hear-weather");   // zelf weer uit: moet zo blijven
+  await page.reload();
+  check("daarna zelf uitgezet: blijft uit", String((await hearState()).weather), "false");
 
   console.log(fails ? `\n${fails} FOUT(EN)` : "\nAlles goed");
   await browser.close();

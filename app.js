@@ -15,7 +15,8 @@
     dj:      { label: "DJ en tussendoor", icon: "i-dj", short: "DJ" },
     ads:     { label: "Reclame",          icon: "i-ads" },
   };
-  const DEFAULT_HEAR = { music: true, news: true, weather: false, traffic: false, dj: false, ads: false };
+  // Standaard (v10): muziek, nieuws, weer en verkeer aan; DJ en reclame zachter.
+  const DEFAULT_HEAR = { music: true, news: true, weather: true, traffic: true, dj: false, ads: false };
 
   // ---------- instellingen ----------
   const SETTINGS_KEY = "radiofix.settings";
@@ -25,6 +26,12 @@
   delete settings.duckNews;   // instellingen van v6, vervangen door settings.hear
   delete settings.autoAd;
   const saveSettings = () => localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+  // Tot v9 stonden weer en verkeer standaard uit en werd dat mee bewaard. Eenmalig aanzetten.
+  if (stored.hear && !(stored.hearV >= 2)) {
+    settings.hear.weather = true;
+    settings.hear.traffic = true;
+  }
+  if (settings.hearV !== 2) { settings.hearV = 2; if (stored.hear) saveSettings(); }
 
   for (const k of Object.keys(KINDS)) {
     const box = $("hear-" + k);
@@ -762,6 +769,7 @@
       el.classList.toggle("is-on", !!settings.hear[k]);
       el.classList.toggle("on-air", playing && d.kind === k);
     }
+    renderSummary();
     $("newsExtra").classList.toggle("off", !settings.hear.news);
     $("newsInfo").textContent = nextNewsText();
     $("offWord").textContent = settings.duckLevel === 0 ? "stil" : settings.duckLevel <= 0.1 ? "heel zacht" : "zachter";
@@ -792,6 +800,25 @@
   }
   let lastMeta = "";
 
+  // "Wat je hoort", in gewone woorden: "Muziek, nieuws (1× per 2 uur), weer en verkeer".
+  const SUM_WORDS = { music: "muziek", news: "nieuws", weather: "weer", traffic: "verkeer", dj: "DJ", ads: "reclame" };
+  function listNl(words) {
+    const t = words.length > 1 ? words.slice(0, -1).join(", ") + " en " + words[words.length - 1] : words.join("");
+    return t.charAt(0).toUpperCase() + t.slice(1);
+  }
+  function renderSummary() {
+    const on = [], off = [];
+    for (const k of Object.keys(KINDS)) {
+      let w = SUM_WORDS[k];
+      if (k === "news" && settings.hear.news && settings.newsEveryH > 1) w += ` (1× per ${settings.newsEveryH} uur)`;
+      (settings.hear[k] ? on : off).push(w);
+    }
+    $("sumOn").textContent = on.length ? listNl(on) : "Niets";
+    $("sumOffRow").hidden = !off.length;
+    $("sumOff").textContent = listNl(off);
+    $("sumOffWord").textContent = settings.duckLevel === 0 ? "Stil" : settings.duckLevel <= 0.1 ? "Heel zacht" : "Zachter";
+  }
+
   // Live scores in het logboek: handig om te zien of de herkenning meeluistert.
   function peaksText() {
     const pct = (v) => `${Math.max(0, Math.round((v || 0) * 100))}%`;
@@ -820,5 +847,10 @@
 
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("sw.js").catch(() => {});
+    // De oude versie in stabiel/ bestaat niet meer (v10): haar service worker afmelden.
+    const oldScope = new URL("stabiel/", location.href).href;
+    navigator.serviceWorker.getRegistrations()
+      .then((regs) => regs.forEach((r) => { if (r.scope === oldScope) r.unregister(); }))
+      .catch(() => {});
   }
 })();
