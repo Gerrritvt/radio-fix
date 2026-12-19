@@ -4,8 +4,10 @@
 Webapp (PWA) om **NPO Radio 2** live te luisteren op een **Android-telefoon**, in eerste
 instantie voor de **Top 2000** (vanaf 25 december). De gebruiker wil:
 - **per onderdeel kiezen** wat hoorbaar is (v7): muziek, nieuws, weer, verkeer, DJ en
-  tussendoor, reclame. Standaard alleen **muziek en nieuws** aan, en nieuws **hoogstens 1x per
-  2 uur** (instelbaar). Uit = zachter (stil / heel zacht / zacht);
+  tussendoor, reclame. Standaard (v10) **muziek, nieuws, weer en verkeer** aan (DJ en reclame
+  zachter), en nieuws **hoogstens 1x per 2 uur** (instelbaar). Uit = zachter (stil / heel zacht / zacht);
+- een **eenvoudige pagina** (v10) die te volgen is voor iemand die de app niet kent: extra
+  schakelaars, logboek en geavanceerde instellingen zitten achter uitklapblokken;
 - **hoofdregel: nooit muziek missen.** Bij twijfel blijft het geluid aan. Een reclame die
   er doorheen glipt is beter dan een gemist nummer.
 - (v6 en eerder: muziek en DJ hard, reclame en nieuws zacht.)
@@ -21,25 +23,28 @@ geef stappen voor mobiel (Chrome op Android, GitHub in de mobiele browser).
   het versienummer `?v=N` in `index.html` (4 plekken), `assetVersion` in `config.js`
   (voor de worklet-bestanden) **en** in `sw.js` (de `FILES`-lijst plus de `CACHE`-naam).
   GitHub Pages cachet 10 minuten. Zonder dit nummer laadde de telefoon de nieuwe HTML met
-  een oud script, en dan werkte niets meer. Huidige versie: **v9**.
+  een oud script, en dan werkte niets meer. Huidige versie: **v10**.
 - **Pushen vanuit Claude Code cloud**: alleen naar de eigen `claude/...`-werkbranch. Een push naar
   `main` of een andere branch wordt door de omgeving geweigerd (403). Live zetten gaat dus via
   een pull request die de gebruiker op de telefoon merget (GitHub in de mobiele browser).
-- **Niet in zoekmachines**: `<meta name="robots" content="noindex, nofollow">` in `index.html` en
-  `stabiel/index.html` (v8). De gebruiker twijfelt of een openbare NPO-speler die reclame zachter
+- **Niet in zoekmachines**: `<meta name="robots" content="noindex, nofollow">` in `index.html` (v8). De gebruiker twijfelt of een openbare NPO-speler die reclame zachter
   zet mag; de site is alleen voor eigen gebruik bedoeld.
 - **Site offline/online zetten** (gebruiker, op de telefoon): `github.com/Gerrritvt/radio-fix/settings/pages`,
-  Branch `main` → **None** → Save = offline (404, ook `stabiel/` en de app op het startscherm).
+  Branch `main` → **None** → Save = offline (404, ook de app op het startscherm).
   Weer online: Source "Deploy from a branch", Branch `main`, map `/ (root)`, Save. De API-route
   `repos/.../pages` is vanuit Claude Code cloud geblokkeerd (403), dus dit kan alleen de gebruiker.
-- **Oude versie** (v5, zonder automatische reclameherkenning) staat als kopie in `stabiel/`:
-  https://gerrritvt.github.io/radio-fix/stabiel/ . Eigen service worker met cache-prefix
-  `radiofix-stabiel-`; de hoofd-SW ruimt alleen caches met prefix `radiofix-v` op.
+- **Oude versie** (`stabiel/`, v5) is in v10 op verzoek van de gebruiker **verwijderd**. De hoofd-SW
+  ruimt nog caches met prefix `radiofix-stabiel-` op, en `app.js` meldt de service worker met
+  scope `stabiel/` af.
 
 ## Bestanden
-- `index.html`: UI: "Nu"-kaart (kleur per onderdeel, afspeelknop), knoppen, kaart "Wat wil je
-  horen?" met een schakelaar per onderdeel (+ "Hoe vaak" voor nieuws), Instellingen, Logboek.
-  Iconen als inline SVG-`<symbol>`s bovenin.
+- `index.html` (v10): "Nu"-kaart (kleur per onderdeel, afspeelknop), knoppen (alleen als ze nodig
+  zijn), kaart **Wat je hoort** (samenvatting in gewone woorden, `renderSummary()` in `app.js`;
+  `<details id="adjust">` "Aanpassen" met de schakelaars per onderdeel, "Hoe vaak" voor nieuws en
+  "Volume als iets uit staat"), dichtgeklapt **Hoe werkt het?** (uitleg voor nieuwkomers) en
+  **Geavanceerd** ("Stil voor"-minuten, volume gelijk trekken, sneltoetsen, logboek, geleerde
+  reclames vergeten). Iconen als inline SVG-`<symbol>`s bovenin. Tests die op schakelaars klikken
+  moeten eerst `#adjust` openklappen.
 - `style.css`: donker thema, `.hero[data-kind=...]` kleurt de "Nu"-kaart, `.ducked` maakt hem donkerder.
 - `config.js`: stream-URL's, API-URL's, vertragingen, `schedule` (nieuws/weer/verkeer op tijd),
   `icy` (titels meelezen), reclame-instellingen (`ads`).
@@ -48,10 +53,10 @@ geef stappen voor mobiel (Chrome op Android, GitHub in de mobiele browser).
   (correlatie met vingerafdrukken, ongevoelig voor volume). Draait in de worklet én in Node.
 - `detector-worklet.js`: AudioWorklet `jingle-detector`. Meldt treffers, leert reclames.
 - `jingles.js`: vingerafdrukken van het STER-tussengeluid en de STER-eindjingle (`window.RADIO_JINGLES`).
-- `stabiel/`: kopie van de vorige versie (v5).
 - `tools/`: `simulate.js` (worklet naspelen op een opname), `e2e.js` (Playwright-test met een
   opname als stream), `e2e-onderdelen.js` (scenariotest met nepklok: schakelaars, nieuws 1x per
-  N uur, weer/verkeer, ICY; moet "Alles goed" geven), `e2e-achterelkaar.js` (v9, nepklok: twee
+  N uur, weer/verkeer, ICY, v10: uitklapblokken, samenvatting, eenmalig omzetten van
+  v9-instellingen; moet "Alles goed" geven), `e2e-achterelkaar.js` (v9, nepklok: twee
   nummers vlak na elkaar zonder ICY, late tracklijst, oudere lijst tussendoor, tracklijst weg; moet
   "Alles goed" geven, v8 faalt erop), `e2e-icy-waakhond.js` (v9, echte klok, ~50 s: nep-ICY-server
   die blijft hangen; app moet opnieuw verbinden en het nummer hard houden), `naspelen.js` (stuk van een opname in de
@@ -91,8 +96,10 @@ geef stappen voor mobiel (Chrome op Android, GitHub in de mobiele browser).
 
 Haperingen: `stallMs()` = verstreken kloktijd sinds het geluid begon min `audio.currentTime`.
 Daarmee schuiven alle vensters mee als de stream hapert (je loopt dan verder achter).
-Instellingen in `localStorage` `radiofix.settings` (`hear`, `newsEveryH`, `duckLevel`, `muteMin`,
-`leveler`). De v6-sleutels `duckNews` en `autoAd` worden genegeerd.
+Instellingen in `localStorage` `radiofix.settings` (`hear`, `hearV`, `newsEveryH`, `duckLevel`, `muteMin`,
+`leveler`). De v6-sleutels `duckNews` en `autoAd` worden genegeerd. `hearV: 2` (v10): bewaarde
+instellingen zonder `hearV` krijgen eenmalig weer en verkeer aan (tot v9 standaard uit, en dat
+werd mee bewaard); daarna blijft een eigen keuze staan.
 
 ## Automatische reclameherkenning (v6, bijgesteld in v7)
 Gemeten op 18-12-2026, vier STER-blokken: 10:58:53-11:01:26, 11:04:37-11:07:48, 11:55:00-11:58:43 en

@@ -9,7 +9,7 @@
   <title>Radio Fix</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="style.css?v=9">
+  <link rel="stylesheet" href="style.css?v=10">
 </head>
 <body>
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -58,66 +58,87 @@
       <button id="muteBtn" class="pill" hidden>Stil voor 3 min</button>
     </section>
 
-    <section class="card">
-      <h2>Wat wil je horen?</h2>
-      <p class="card-sub">Aan: normaal volume. Uit: <span id="offWord">heel zacht</span>.</p>
+    <section class="card summary">
+      <h2>Wat je hoort</h2>
+      <ul class="sum">
+        <li class="sum-row on"><svg class="ic"><use href="#i-vol"/></svg>
+          <span><b>Normaal volume</b><span id="sumOn">Muziek, nieuws, weer en verkeer</span></span></li>
+        <li class="sum-row off" id="sumOffRow"><svg class="ic"><use href="#i-vol-low"/></svg>
+          <span><b id="sumOffWord">Heel zacht</b><span id="sumOff">DJ en reclame</span></span></li>
+      </ul>
+      <details class="adjust" id="adjust">
+        <summary><span class="when-closed">Aanpassen</span><span class="when-open">Klaar</span></summary>
+        <p class="card-sub">Aan: normaal volume. Uit: <span id="offWord">heel zacht</span>.</p>
 
-      <label class="cat" data-cat="music">
-        <span class="cat-icon"><svg class="ic"><use href="#i-music"/></svg></span>
-        <span class="cat-text"><span class="cat-name">Muziek<b class="live">nu</b></span><small>Alle nummers, ook als de DJ erdoorheen praat</small></span>
-        <span class="switch"><input type="checkbox" id="hear-music"><i></i></span>
-      </label>
+        <label class="cat" data-cat="music">
+          <span class="cat-icon"><svg class="ic"><use href="#i-music"/></svg></span>
+          <span class="cat-text"><span class="cat-name">Muziek<b class="live">nu</b></span><small>Alle nummers, ook als de DJ erdoorheen praat</small></span>
+          <span class="switch"><input type="checkbox" id="hear-music"><i></i></span>
+        </label>
 
-      <label class="cat" data-cat="news">
-        <span class="cat-icon"><svg class="ic"><use href="#i-news"/></svg></span>
-        <span class="cat-text"><span class="cat-name">Nieuws<b class="live">nu</b></span><small id="newsInfo">Rond het hele uur, met het weer erbij</small></span>
-        <span class="switch"><input type="checkbox" id="hear-news"><i></i></span>
-      </label>
-      <div class="cat-extra" id="newsExtra">
-        <span class="extra-label">Hoe vaak wil je het nieuws horen?</span>
-        <div class="seg" role="radiogroup" aria-label="Hoe vaak wil je het nieuws horen?">
-          <label><input type="radio" name="newsEvery" value="1"><span>Elk uur</span></label>
-          <label><input type="radio" name="newsEvery" value="2"><span>Per 2 uur</span></label>
-          <label><input type="radio" name="newsEvery" value="3"><span>Per 3 uur</span></label>
-          <label><input type="radio" name="newsEvery" value="4"><span>Per 4 uur</span></label>
+        <label class="cat" data-cat="news">
+          <span class="cat-icon"><svg class="ic"><use href="#i-news"/></svg></span>
+          <span class="cat-text"><span class="cat-name">Nieuws<b class="live">nu</b></span><small id="newsInfo">Rond het hele uur, met het weer erbij</small></span>
+          <span class="switch"><input type="checkbox" id="hear-news"><i></i></span>
+        </label>
+        <div class="cat-extra" id="newsExtra">
+          <span class="extra-label">Hoe vaak wil je het nieuws horen?</span>
+          <div class="seg" role="radiogroup" aria-label="Hoe vaak wil je het nieuws horen?">
+            <label><input type="radio" name="newsEvery" value="1"><span>Elk uur</span></label>
+            <label><input type="radio" name="newsEvery" value="2"><span>Per 2 uur</span></label>
+            <label><input type="radio" name="newsEvery" value="3"><span>Per 3 uur</span></label>
+            <label><input type="radio" name="newsEvery" value="4"><span>Per 4 uur</span></label>
+          </div>
         </div>
-      </div>
 
-      <label class="cat" data-cat="weather">
-        <span class="cat-icon"><svg class="ic"><use href="#i-weather"/></svg></span>
-        <span class="cat-text"><span class="cat-name">Weer<b class="live">nu</b></span><small>Weerpraatje rond half (geschat op tijd)</small></span>
-        <span class="switch"><input type="checkbox" id="hear-weather"><i></i></span>
-      </label>
+        <label class="cat" data-cat="weather">
+          <span class="cat-icon"><svg class="ic"><use href="#i-weather"/></svg></span>
+          <span class="cat-text"><span class="cat-name">Weer<b class="live">nu</b></span><small>Weerpraatje rond half (geschat op tijd)</small></span>
+          <span class="switch"><input type="checkbox" id="hear-weather"><i></i></span>
+        </label>
 
-      <label class="cat" data-cat="traffic">
-        <span class="cat-icon"><svg class="ic"><use href="#i-traffic"/></svg></span>
-        <span class="cat-text"><span class="cat-name">Verkeer<b class="live">nu</b></span><small>Na het nieuws en rond half (geschat op tijd)</small></span>
-        <span class="switch"><input type="checkbox" id="hear-traffic"><i></i></span>
-      </label>
+        <label class="cat" data-cat="traffic">
+          <span class="cat-icon"><svg class="ic"><use href="#i-traffic"/></svg></span>
+          <span class="cat-text"><span class="cat-name">Verkeer<b class="live">nu</b></span><small>Na het nieuws en rond half (geschat op tijd)</small></span>
+          <span class="switch"><input type="checkbox" id="hear-traffic"><i></i></span>
+        </label>
 
-      <label class="cat" data-cat="dj">
-        <span class="cat-icon"><svg class="ic"><use href="#i-dj"/></svg></span>
-        <span class="cat-text"><span class="cat-name">DJ en tussendoor<b class="live">nu</b></span><small>Praatjes, jingles en alles tussen de nummers</small></span>
-        <span class="switch"><input type="checkbox" id="hear-dj"><i></i></span>
-      </label>
+        <label class="cat" data-cat="dj">
+          <span class="cat-icon"><svg class="ic"><use href="#i-dj"/></svg></span>
+          <span class="cat-text"><span class="cat-name">DJ en tussendoor<b class="live">nu</b></span><small>Praatjes, jingles en alles tussen de nummers</small></span>
+          <span class="switch"><input type="checkbox" id="hear-dj"><i></i></span>
+        </label>
 
-      <label class="cat" data-cat="ads">
-        <span class="cat-icon"><svg class="ic"><use href="#i-ads"/></svg></span>
-        <span class="cat-text"><span class="cat-name">Reclame<b class="live">nu</b></span><small id="detectorInfo">Wordt herkend aan het STER-geluid</small></span>
-        <span class="switch"><input type="checkbox" id="hear-ads"><i></i></span>
-      </label>
+        <label class="cat" data-cat="ads">
+          <span class="cat-icon"><svg class="ic"><use href="#i-ads"/></svg></span>
+          <span class="cat-text"><span class="cat-name">Reclame<b class="live">nu</b></span><small id="detectorInfo">Wordt herkend aan het STER-geluid</small></span>
+          <span class="switch"><input type="checkbox" id="hear-ads"><i></i></span>
+        </label>
+
+        <div class="setting">
+          <span>Volume als iets uit staat</span>
+          <div class="seg" role="radiogroup" aria-label="Volume als iets uit staat">
+            <label><input type="radio" name="duckLevel" value="0"><span>Stil</span></label>
+            <label><input type="radio" name="duckLevel" value="0.1"><span>Heel zacht</span></label>
+            <label><input type="radio" name="duckLevel" value="0.25"><span>Zacht</span></label>
+          </div>
+        </div>
+      </details>
     </section>
 
-    <section class="card">
-      <h2>Instellingen</h2>
-      <div class="setting">
-        <span>Volume als iets uit staat</span>
-        <div class="seg" role="radiogroup" aria-label="Volume als iets uit staat">
-          <label><input type="radio" name="duckLevel" value="0"><span>Stil</span></label>
-          <label><input type="radio" name="duckLevel" value="0.1"><span>Heel zacht</span></label>
-          <label><input type="radio" name="duckLevel" value="0.25"><span>Zacht</span></label>
-        </div>
-      </div>
+    <details class="card fold">
+      <summary>Hoe werkt het?</summary>
+      <ul class="how">
+        <li>Radio Fix speelt <b>NPO Radio 2</b> live af, net als de gewone radio.</li>
+        <li>De app weet wanneer er een nummer speelt: uit de lijst van gedraaide nummers van NPO en uit de titel in de stream.</li>
+        <li>Reclame herkent de app aan het STER-geluidje tussen de spotjes. Nieuws, weer en verkeer schat hij op de klok.</li>
+        <li>Wat je niet wilt horen, gaat vanzelf zachter. Muziek nooit: bij twijfel blijft het geluid aan.</li>
+        <li>Staat iets ten onrechte zacht? Tik op <b>Toch harder</b>.</li>
+      </ul>
+    </details>
+
+    <details class="card fold">
+      <summary>Geavanceerd</summary>
       <div class="setting">
         <span>Knop "Stil voor" en ⏭</span>
         <div class="seg" role="radiogroup" aria-label="Stil voor hoeveel minuten">
@@ -132,22 +153,25 @@
         <span class="cat-text"><span class="cat-name">Volume gelijk trekken</span><small>Luide reclames en jingles springen er niet bovenuit</small></span>
         <span class="switch"><input type="checkbox" id="leveler"><i></i></span>
       </label>
-    </section>
-
-    <details class="card logbox">
-      <summary>Logboek</summary>
-      <p id="scores" class="scores"></p>
-      <pre id="log">Nog niets gebeurd.</pre>
-      <button id="forget" class="pill small">Geleerde reclames vergeten</button>
+      <div class="setting">
+        <span>Sneltoetsen</span>
+        <small class="setting-sub">In de meldingsbalk, op het vergrendelscherm en op je koptelefoon: ⏭ = stil voor een paar minuten, ⏮ = toch harder.</small>
+      </div>
+      <div class="setting">
+        <span>Logboek</span>
+        <small class="setting-sub">Wat de app herkende en waarom het geluid harder of zachter ging.</small>
+        <p id="scores" class="scores"></p>
+        <pre id="log">Nog niets gebeurd.</pre>
+        <button id="forget" class="pill small">Geleerde reclames vergeten</button>
+      </div>
     </details>
 
-    <p class="hint">Bij twijfel blijft het geluid aan: muziek mis je nooit.<br>
-      Meldingsbalk of koptelefoon: ⏭ = stil, ⏮ = weer harder.</p>
+    <p class="hint">Bij twijfel blijft het geluid aan: muziek mis je nooit.</p>
   </main>
 
   <audio id="audio" preload="none"></audio>
-  <script src="config.js?v=9"></script>
-  <script src="jingles.js?v=9"></script>
-  <script src="app.js?v=9"></script>
+  <script src="config.js?v=10"></script>
+  <script src="jingles.js?v=10"></script>
+  <script src="app.js?v=10"></script>
 </body>
 </html>

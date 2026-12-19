@@ -190,10 +190,54 @@ main {
 .card h2 + .setting { border-top: 0; }
 .setting > span { font-weight: 600; font-size: .95rem; }
 
+/* ---------- "Wat je hoort" ---------- */
+.sum { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.sum-row { display: flex; gap: 12px; align-items: flex-start; }
+.sum-row .ic { width: 22px; height: 22px; margin-top: 1px; }
+.sum-row.on .ic { color: var(--ok); }
+.sum-row.off .ic { color: var(--duck); }
+.sum-row > span { display: flex; flex-direction: column; font-size: .95rem; }
+.sum-row b { font-size: .8rem; font-weight: 600; color: var(--muted); }
+.sum-row[hidden] { display: none; }
+.summary:has(.adjust[open]) .sum { display: none; }
+
+/* uitklappen: zonder het standaard driehoekje, met een eigen pijltje */
+details > summary { list-style: none; cursor: pointer; -webkit-user-select: none; user-select: none; }
+details > summary::-webkit-details-marker { display: none; }
+.adjust > summary::after, .fold > summary::after {
+  content: ""; width: 7px; height: 7px; flex: none;
+  border-right: 2px solid currentColor; border-bottom: 2px solid currentColor;
+  transform: translateY(-2px) rotate(45deg); transition: transform .2s;
+}
+details[open] > summary::after { transform: translateY(2px) rotate(-135deg); }
+
+.adjust > summary {
+  display: inline-flex; align-items: center; gap: 10px; margin-top: 14px;
+  background: var(--card-2); border: 1px solid var(--line); border-radius: 999px;
+  padding: 9px 16px; font-weight: 600; font-size: .92rem;
+}
+.adjust[open] > summary { margin-top: 10px; margin-bottom: 6px; }
+.adjust:not([open]) .when-open, .adjust[open] .when-closed { display: none; }
+
+.fold { padding: 0; }
+.fold > summary {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 15px 16px; font-weight: 600; color: var(--muted);
+}
+.fold[open] > summary { color: var(--text); }
+.fold > :not(summary) { margin-left: 16px; margin-right: 16px; }
+.fold > :last-child { margin-bottom: 16px; }
+.fold > .setting:first-of-type { border-top: 0; padding-top: 0; }
+
+.how { margin-top: 0; padding-left: 18px; color: var(--muted); font-size: .9rem; display: flex; flex-direction: column; gap: 6px; }
+.how b { color: var(--text); }
+.setting-sub { color: var(--muted); font-size: .82rem; font-weight: 400; }
+
 /* ---------- logboek ---------- */
-.logbox summary { color: var(--muted); cursor: pointer; font-weight: 600; }
-.logbox pre { margin: 10px 0 0; white-space: pre-wrap; font-size: .78rem; color: var(--text); max-height: 260px; overflow: auto; }
-.scores { margin: 10px 0 0; color: var(--muted); font-size: .8rem; }
+#log { margin: 4px 0 0; white-space: pre-wrap; font-size: .78rem; color: var(--text); max-height: 260px; overflow: auto;
+  background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 10px; }
+.scores { margin: 4px 0 0; color: var(--muted); font-size: .8rem; }
 .scores:empty { display: none; }
+.setting .pill.small { align-self: flex-start; margin-top: 4px; }
 
 .hint { color: var(--muted); font-size: .82rem; text-align: center; margin: 4px 0 0; }
