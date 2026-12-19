@@ -18,7 +18,7 @@ const [mp3, secs = "150", tracksFile] = process.argv.slice(2);
       headers: { "content-type": "audio/mpeg", "access-control-allow-origin": "*" },
     }));
     const tracks = tracksFile ? fs.readFileSync(tracksFile, "utf8") : '{"data":[]}';
-    await context.route("**/api/tracks", (route) => route.fulfill({
+    await context.route("**/api/tracks**", (route) => route.fulfill({
       status: 200, body: tracks, headers: { "content-type": "application/json", "access-control-allow-origin": "*" },
     }));
   }

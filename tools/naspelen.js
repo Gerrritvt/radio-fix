@@ -36,7 +36,7 @@ for (const line of fs.readFileSync(path.join(dir, "tracks.jsonl"), "utf8").trim(
   await context.route("**/icecast.omroep.nl/radio2-bb-mp3**", (r) => r.fulfill({ status: 200, body: mp3,
     headers: { "content-type": "audio/mpeg", "access-control-allow-origin": "*" } }));
   await context.route("**/icecast.omroep.nl/radio2-sb-aac**", (r) => r.abort());
-  await context.route("**/api/tracks", (r) => {
+  await context.route("**/api/tracks**", (r) => {
     const data = [...seen.values()].filter((x) => x.t * 1000 <= fakeNow()).map((x) => x.track)
       .sort((a, b) => b.startdatetime.localeCompare(a.startdatetime));
     r.fulfill({ status: 200, body: JSON.stringify({ data }), headers: { "content-type": "application/json", "access-control-allow-origin": "*" } });

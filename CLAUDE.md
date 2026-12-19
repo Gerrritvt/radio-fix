@@ -21,7 +21,7 @@ geef stappen voor mobiel (Chrome op Android, GitHub in de mobiele browser).
   het versienummer `?v=N` in `index.html` (4 plekken), `assetVersion` in `config.js`
   (voor de worklet-bestanden) **en** in `sw.js` (de `FILES`-lijst plus de `CACHE`-naam).
   GitHub Pages cachet 10 minuten. Zonder dit nummer laadde de telefoon de nieuwe HTML met
-  een oud script, en dan werkte niets meer. Huidige versie: **v8**.
+  een oud script, en dan werkte niets meer. Huidige versie: **v9**.
 - **Pushen vanuit Claude Code cloud**: alleen naar de eigen `claude/...`-werkbranch. Een push naar
   `main` of een andere branch wordt door de omgeving geweigerd (403). Live zetten gaat dus via
   een pull request die de gebruiker op de telefoon merget (GitHub in de mobiele browser).
@@ -51,7 +51,10 @@ geef stappen voor mobiel (Chrome op Android, GitHub in de mobiele browser).
 - `stabiel/`: kopie van de vorige versie (v5).
 - `tools/`: `simulate.js` (worklet naspelen op een opname), `e2e.js` (Playwright-test met een
   opname als stream), `e2e-onderdelen.js` (scenariotest met nepklok: schakelaars, nieuws 1x per
-  N uur, weer/verkeer, ICY; moet "Alles goed" geven), `naspelen.js` (stuk van een opname in de
+  N uur, weer/verkeer, ICY; moet "Alles goed" geven), `e2e-achterelkaar.js` (v9, nepklok: twee
+  nummers vlak na elkaar zonder ICY, late tracklijst, oudere lijst tussendoor, tracklijst weg; moet
+  "Alles goed" geven, v8 faalt erop), `e2e-icy-waakhond.js` (v9, echte klok, ~50 s: nep-ICY-server
+  die blijft hangen; app moet opnieuw verbinden en het nummer hard houden), `naspelen.js` (stuk van een opname in de
   app afspelen alsof het live is, met de tracklijst zoals die toen was), `features.js`, en
   `analyse/` (opnemen, uitschrijven met Whisper, herhalingen zoeken, vingerafdrukken maken; zie
   `tools/analyse/LEESMIJ.md`).
@@ -68,7 +71,11 @@ geef stappen voor mobiel (Chrome op Android, GitHub in de mobiele browser).
    nieuws hh:-1:15 tot hh:+4:50, verkeer hh:04:50-hh:06:40, weer hh:30:45-hh:31:35,
    verkeer hh:31:35-hh:33:20. Er is **geen geluidje** gevonden waaraan nieuws, weer of verkeer
    te herkennen zijn: dit is een schatting op basis van metingen (zie Databronnen).
-4. Anders **DJ en tussendoor** (`dj`).
+4. **Geen info** (v9, `infoFresh()`): komt de tracklijst al 10 s niet binnen én zijn er geen
+   titels uit de stream, dan weet de app niet of er een nummer loopt: `dj` met `unsure`, en
+   `decide()` zet het geluid **aan** ("Geen info over nummers: geluid aan"). Herkende reclame en
+   "Stil tot volgende nummer" gaan voor. Net na het starten krijgt de app 10 s.
+5. Anders **DJ en tussendoor** (`dj`).
 
 `decide()` kiest het volume, in volgorde van voorrang:
 1. **Stil voor X minuten** (knop of mediaknop ⏭): volume 0, ook tijdens muziek. 1/2/3/5/10 min, standaard 3.
@@ -151,8 +158,29 @@ Overige onderdelen:
   - Andere streams: `radio2-sb-mp3` (96 kbps), `radio2-bb-aac` (64 kbps).
 - **Tracklijst**: `https://www.nporadio2.nl/api/tracks` geeft
   `{data:[{artist,title,startdatetime,enddatetime,...}]}`, nieuwste eerst. De tijden zijn
-  Nederlandse lokale tijd zonder tijdzone; `parseNpoTime()` rekent ze om. CORS werkt. De app
-  pollt elke 5 seconden.
+  Nederlandse lokale tijd zonder tijdzone; `parseNpoTime()` rekent ze om. CORS werkt.
+  **v9: de app vraagt hem elke 3 s op met een unieke `?t=`** (alleen tijdens afspelen), voegt elke
+  lijst samen met wat hij al had (`trackMap`, op `startdatetime`, na een uur vergeten) en houdt bij
+  een fout de oude lijst. Daarvoor (v8): elke 5 s via de CDN, en bij een fout `tracks = []`.
+  - **CDN**: `cache-control: public, s-maxage=15, max-age=5`, header `x-cache-status` HIT/MISS/STALE.
+    Met een unieke query (`?t=...`) altijd MISS, dus vers van de bron (CORS blijft werken).
+  - **Gemeten 19-12** (elke 3 s, beide manieren): nieuw nummer zichtbaar via CDN na 13, 24, 18 s;
+    met `?t=` na 10, 12, 10 s. De bron zelf loopt dus ~10-12 s achter op `startdatetime`.
+  - **Servers lopen soms even uiteen**: in de live-test om 10:14 (19-12) gaf een verse lijst het
+    nieuwe nummer, de volgende 3 s later weer niet, daarna wel. Zonder samenvoegen geeft dat een
+    knipperend "nummer weg". Daarom `trackMap`.
+  - **De klacht van 19-12** ("tweede nummer vlak na het eerste, met een jingle ertussen, ging op
+    zacht", 2x op een ochtend): met alleen de tracklijst (ICY werkte toen kennelijk niet) dekt de
+    marge van nummer A tot `A.eind + 36 s`. Nummer B hoor je ~29 s na `B.start`, maar via de CDN
+    plus 5 s pollen stond B er soms pas na ~40 s in: B begon hard (marge van A), ging dan ~10 s
+    zacht en daarna weer hard. Nagespeeld in `tools/e2e-achterelkaar.js` (v8: 14 s zacht).
+    Mogelijke reden dat ICY niet hielp: een **hangende verbinding** (geen fout, geen data, bijv. bij
+    wisselen wifi/4G) werd in v8 nooit opgemerkt; ICY viel dan stil weg. v9: waakhond (15 s geen
+    data = opnieuw verbinden), opnieuw verbinden na 3 s (was 10 s; lukt het niet: 6, 12, 24, max 30 s), en wat al gezien was blijft
+    bewaard (`icy.past`, in live-tijd) in plaats van gewist. Het logboek meldt nu
+    "Titels uit de stream: verbonden / geen verbinding", "Tracklijst niet bereikbaar" en bij elke
+    wissel de bron: "Nu: Muziek (tracklijst)" of "(stream)". Vraag de gebruiker bij een klacht om
+    het logboek (uitklappen, screenshot).
   - **Vertraging van de API** (18-12, 7 nummers, elke 3 s opgevraagd): een nieuw nummer verscheen
     14-36 s na `startdatetime` (CDN cachet 15 s). In de app hoor je het nummer ~29-36 s na
     `startdatetime`. Bij 2 van de 7 nummers was de tracklijst dus pas zo laat (of net te laat)
@@ -202,7 +230,12 @@ Overige onderdelen:
 
 ## Open ideeën / volgende stappen
 - **Testen op de telefoon** (v6 en v7 nog niet op een echt toestel): werkt de worklet en de
-  ICY-stream met scherm uit, hapert het geluid niet, werken ⏭/⏮ in de meldingsbalk?
+  ICY-stream met scherm uit, hapert het geluid niet, werken ⏭/⏮ in de meldingsbalk? Sinds v9
+  laat het logboek zien of de titels uit de stream binnenkomen en waar muziek aan herkend werd.
+- **Stil (duckLevel 0) en Chrome**: is een tabblad 30 s stil en 5 min op de achtergrond, dan kan
+  Chrome timers tot 1x per minuut beperken ("intensive throttling"; geldt niet voor hoorbare
+  tabbladen). Met "Stil" zou `update()` dan te laat kunnen komen. Niet gemeten; "Heel zacht"
+  (standaard) is hoorbaar en heeft dit niet.
 - **Nieuws, weer en verkeer preciezer**: nu een vast venster. Ideeën: het nieuws volgt vaak op het
   STER-blok rond het hele uur (eindjingle 11:01:26 -> nieuws 11:01:41, 11:58:43 -> 11:58:51, 17:02:30 ->
   17:02:50); een venster dat start bij het einde van dat blok is preciezer. Meer metingen nodig,
