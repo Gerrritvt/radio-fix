@@ -46,7 +46,7 @@ function check(name, got, want) {
   await context.route("**/icecast.omroep.nl/radio2-sb-aac**", (r) => r.fulfill({ status: 200, body: icyBody(icyTitles),
     headers: { "content-type": "audio/aac", "icy-metaint": "16000", "icy-br": "32", "access-control-allow-origin": "*",
       "access-control-expose-headers": "Icy-Br, Icy-MetaInt" } }));
-  await context.route("**/api/tracks", (r) => r.fulfill({ status: 200, body: JSON.stringify(tracks),
+  await context.route("**/api/tracks**", (r) => r.fulfill({ status: 200, body: JSON.stringify(tracks),
     headers: { "content-type": "application/json", "access-control-allow-origin": "*" } }));
   await context.route("**/api/miniplayer/**", (r) => r.fulfill({ status: 200, headers: { "content-type": "application/json", "access-control-allow-origin": "*" },
     body: JSON.stringify({ data: { radioBroadcasts: { data: [{ name: "Testprogramma", radioPresenters: [{ name: "Test DJ" }] }] } } }) }));
@@ -80,6 +80,7 @@ function check(name, got, want) {
     const target = at(hhmmss);
     const nowMs = await page.evaluate(() => Date.now());
     if (target > nowMs + 2000) await page.clock.fastForward(target - nowMs - 2000);
+    await page.waitForTimeout(300);   // echte tijd: tracklijst ophalen na de sprong (anders "geen info")
     await page.clock.runFor(2000);
     const s = await state();
     console.log(`-- ${hhmmss}  ${s.kind} | ${s.vol} | ${s.status} | ${s.title}`);

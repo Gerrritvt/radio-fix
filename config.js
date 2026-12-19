@@ -8,8 +8,9 @@ window.RADIO_CONFIG = {
   // Programma en presentator (bovenin en tussen de nummers).
   programmeUrl: "https://www.nporadio2.nl/api/miniplayer/info?channel=npo-radio-2",
 
-  // Hoe vaak de "nu"-info opgehaald wordt (ms).
-  pollMs: 5000,
+  // Hoe vaak de tracklijst opgehaald wordt (ms), alleen tijdens afspelen. Met een unieke ?t= in
+  // de URL, zodat de CDN van NPO (15 s cache) niet tussen zit.
+  pollMs: 3000,
 
   // Titels meelezen uit de stream zelf (ICY), via de zuinige AAC-stream van 32 kbps
   // (~15 MB per uur extra). De titel wisselt precies als een nummer begint; de tracklijst
@@ -59,5 +60,5 @@ window.RADIO_CONFIG = {
   ads: { quietAfterSec: 32, maxSec: 360, learnThreshold: 0.75 },
 
   // Zelfde nummer als ?v= in index.html: voor de bestanden van de AudioWorklet.
-  assetVersion: 8,
+  assetVersion: 9,
 };

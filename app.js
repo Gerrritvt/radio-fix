@@ -297,7 +297,9 @@
       await startWithoutCors();
     }
     playing = true;
+    playStartedAt = Date.now();
     startIcy();
+    pollNowPlaying();
     update();
   }
 
@@ -368,21 +370,50 @@
     return local - utcMs;
   }
 
+  // De tracklijst loopt achter: de CDN van NPO bewaart hem 15 s (s-maxage), en de bron zelf
+  // meldt een nieuw nummer ~10-12 s na het begin. Daar kwam het polltempo (5 s) nog bij. Zo kon
+  // een nummer pas ~40 s na het begin in de lijst staan, terwijl je het na ~29 s al hoort. Bij
+  // twee nummers vlak na elkaar was de marge van het vorige nummer dan op en ging het tweede
+  // nummer ~10 s zacht (als de titels uit de stream het niet opvingen). Daarom: een unieke ?t= in
+  // de URL (de CDN geeft dan meteen de verse lijst), elke 3 s vragen, en bij een fout de oude
+  // lijst houden (de tijden erin blijven kloppen).
+  const trackMap = new Map();         // startdatetime -> nummer
+  let tracksOkAt = 0;                 // laatste keer dat de tracklijst binnenkwam (klok van de telefoon)
+  let tracksBusy = false;
+  let tracksFailing = false;
   async function pollNowPlaying() {
-    if (!cfg.nowPlayingUrl) return;
+    if (!cfg.nowPlayingUrl || tracksBusy) return;
+    tracksBusy = true;
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 8000);
     try {
-      const res = await fetch(cfg.nowPlayingUrl, { cache: "no-store" });
+      const sep = cfg.nowPlayingUrl.includes("?") ? "&" : "?";
+      const res = await fetch(cfg.nowPlayingUrl + sep + "t=" + Date.now(), { cache: "no-store", signal: ctrl.signal });
       if (!res.ok) throw new Error("HTTP " + res.status);
       const json = await res.json();
-      tracks = (json.data || []).map((t) => ({
-        start: parseNpoTime(t.startdatetime),
-        end: parseNpoTime(t.enddatetime),
-        artist: t.artist || "",
-        title: t.title || "",
-      }));
+      // Samenvoegen met wat we al hadden: soms geeft een server van NPO heel even een oudere lijst
+      // (zonder het nieuwste nummer). Een nummer dat we gezien hebben blijft dus bekend; na een
+      // uur vergeten we het.
+      for (const t of json.data || []) {
+        if (!t.startdatetime || !t.enddatetime) continue;
+        trackMap.set(t.startdatetime, {
+          start: parseNpoTime(t.startdatetime),
+          end: parseNpoTime(t.enddatetime),
+          artist: t.artist || "",
+          title: t.title || "",
+        });
+      }
+      for (const [k, t] of trackMap) if (t.end < Date.now() - 3600e3) trackMap.delete(k);
+      tracks = [...trackMap.values()].sort((a, b) => b.start - a.start);
+      tracksOkAt = Date.now();
+      if (tracksFailing) { tracksFailing = false; log("Tracklijst weer bereikbaar"); }
     } catch (err) {
-      // Geen info: dan weten we niet of er muziek is.
-      tracks = [];
+      // Oude lijst houden: nummers die erin staan kloppen nog. Na 10 s zonder lijst (en zonder
+      // titels uit de stream) weet de app niets meer, en dan blijft het geluid aan (zie infoFresh).
+      if (!tracksFailing) { tracksFailing = true; log("Tracklijst niet bereikbaar"); }
+    } finally {
+      clearTimeout(timer);
+      tracksBusy = false;
     }
     update();
   }
@@ -404,35 +435,49 @@
   }
 
   // ---------- titels meelezen uit de stream (ICY) ----------
-  // De tracklijst meldt een nieuw nummer soms pas ~30 s na het begin: dan zou het begin van
-  // een nummer zacht kunnen blijven. De stream zegt het meteen: zolang er een nummer loopt,
+  // De tracklijst meldt een nieuw nummer pas 10-15 s na het begin (vóór v9 soms ~40 s): dan zou
+  // het begin van een nummer zacht kunnen blijven. De stream zegt het meteen: zolang er een nummer loopt,
   // staat in de ICY-titel "Artiest - Titel", anders "NPO Radio 2 - Programma - Omroep".
   // De browser kan die titel niet uit <audio> halen, dus lezen we hem mee uit een tweede,
   // zuinige stream (AAC, 32 kbps). Tijd van elke titelwissel = tijd aan de live-kant.
-  const icy = { changes: [], obs: [], C: null, rate: 4000, ctrl: null, retry: null };
+  // Per verbinding: C = live-tijd van byte 0, changes = titelwissels op bytepositie p.
+  // Valt de verbinding weg, dan blijven de nummers die we al zagen bewaard (in live-tijd, in
+  // icy.past), en wordt na 3 s opnieuw verbonden (lukt dat niet: 6, 12, 24, max 30 s).
+  // Icecast stuurt bij het verbinden ~1 min geschiedenis mee.
+  const icy = { conn: null, past: [], ctrl: null, retry: null, ok: null, fails: 0 };
 
   async function startIcy() {
     if (!cfg.icy || icy.ctrl || !playing) return;
     clearTimeout(icy.retry);
     const ctrl = new AbortController();
     icy.ctrl = ctrl;
-    icy.changes = []; icy.obs = []; icy.C = null;
+    let conn = null, stalled = false;
+    const begun = Date.now();
+    // Waakhond: komt er 15 s niets binnen (verbinding hangt), dan opnieuw verbinden.
+    const dog = setInterval(() => {
+      if (Date.now() - (conn ? conn.lastData : begun) > 15000) { stalled = true; ctrl.abort(); }
+    }, 5000);
     try {
       const res = await fetch(cfg.icy.url + "?t=" + Date.now(), { headers: { "Icy-MetaData": "1" }, cache: "no-store", signal: ctrl.signal });
       const metaint = Number(res.headers.get("icy-metaint"));
       if (!res.ok || !metaint || !res.body) throw new Error("geen ICY-titels");
-      icy.rate = (Number(res.headers.get("icy-br")) || 32) * 1000 / 8;   // bytes per seconde
-      icy.metaint = metaint;
+      conn = {
+        C: null, metaint, changes: [], obs: [], bytes: 0, lastData: Date.now(),
+        rate: (Number(res.headers.get("icy-br")) || 32) * 1000 / 8,   // bytes per seconde
+      };
+      icy.conn = conn;
+      icy.fails = 0;
+      if (icy.ok !== true) { icy.ok = true; log("Titels uit de stream: verbonden"); }
       const reader = res.body.getReader();
       const dec = new TextDecoder();
-      let audioLeft = metaint, metaLen = -1, metaBuf = null, metaGot = 0, bytes = 0;
+      let audioLeft = metaint, metaLen = -1, metaBuf = null, metaGot = 0;
       for (;;) {
         const { done, value } = await reader.read();
         if (done) break;
         for (let i = 0; i < value.length;) {
           if (audioLeft > 0) {
             const n = Math.min(audioLeft, value.length - i);
-            audioLeft -= n; bytes += n; i += n;
+            audioLeft -= n; conn.bytes += n; i += n;
           } else if (metaLen < 0) {
             metaLen = value[i++] * 16; metaGot = 0;
             if (metaLen === 0) { metaLen = -1; audioLeft = metaint; } else metaBuf = new Uint8Array(metaLen);
@@ -441,54 +486,71 @@
             metaBuf.set(value.subarray(i, i + n), metaGot); metaGot += n; i += n;
             if (metaGot === metaLen) {
               const m = /StreamTitle='(.*?)';/.exec(dec.decode(metaBuf));
-              if (m) onIcyTitle(m[1], bytes);
+              if (m) onIcyTitle(conn, m[1]);
               metaLen = -1; audioLeft = metaint;
             }
           }
         }
         // Tijdkoppeling: byte p is live gemaakt op C + p/rate. Geen byte komt binnen vóór hij
         // gemaakt is, dus C = kleinste (aankomst - p/rate) van de laatste 5 minuten.
-        const t = Date.now(), o = t - (bytes / icy.rate) * 1000;
-        icy.obs.push([t, o]);
-        while (icy.obs.length && icy.obs[0][0] < t - 5 * 60e3) icy.obs.shift();
-        icy.C = Math.min(...icy.obs.map((x) => x[1]));
+        const t = Date.now(), o = t - (conn.bytes / conn.rate) * 1000;
+        conn.obs.push([t, o]);
+        while (conn.obs.length && conn.obs[0][0] < t - 5 * 60e3) conn.obs.shift();
+        conn.C = Math.min(...conn.obs.map((x) => x[1]));
+        conn.lastData = t;
       }
     } catch (err) {
       if (!ctrl.signal.aborted) console.warn("ICY-titels lezen mislukt", err);
     } finally {
+      clearInterval(dog);
       if (icy.ctrl === ctrl) icy.ctrl = null;
+      if (conn && icy.conn === conn) {
+        // Wat we zagen bewaren; een nummer dat nog liep telt tot de laatst ontvangen byte.
+        icy.past = icy.past.concat(songsOf(conn, false)).filter((x) => x.end > Date.now() - 15 * 60e3);
+        icy.conn = null;
+      }
     }
-    // Verbinding weg terwijl de radio speelt: na 10 s opnieuw.
-    if (!ctrl.signal.aborted && playing) icy.retry = setTimeout(startIcy, 10000);
+    const lost = !ctrl.signal.aborted || stalled;
+    if (lost && playing) {
+      if (icy.ok !== false) { icy.ok = false; log("Titels uit de stream: geen verbinding"); }
+      icy.fails++;
+      icy.retry = setTimeout(startIcy, Math.min(30, 3 * 2 ** (icy.fails - 1)) * 1000);
+    }
   }
   function stopIcy() {
     clearTimeout(icy.retry);
-    if (icy.ctrl) icy.ctrl.abort();
-    icy.ctrl = null;
-    icy.changes = []; icy.C = null;
+    const ctrl = icy.ctrl;
+    icy.ctrl = null; icy.conn = null; icy.past = []; icy.ok = null; icy.fails = 0;
+    if (ctrl) ctrl.abort();
   }
-  function onIcyTitle(title, bytes) {
-    const last = icy.changes[icy.changes.length - 1];
+  function onIcyTitle(conn, title) {
+    const last = conn.changes[conn.changes.length - 1];
     if (last && last.title === title) return;
-    icy.changes.push({ title, p: bytes });
-    if (icy.changes.length > 12) icy.changes.shift();
+    conn.changes.push({ title, p: conn.bytes });
+    if (conn.changes.length > 12) conn.changes.shift();
   }
+  // Komen de titels nu binnen?
+  const icyLive = () => !!(icy.conn && icy.conn.C != null && Date.now() - icy.conn.lastData < 10000);
   // "Artiest - Titel" is een nummer; alles met de zendernaam erin niet (programma, jingles).
   const isSongTitle = (s) => !!s && s.includes(" - ") && !new RegExp(cfg.icy.idlePattern, "i").test(s);
   // Nummers volgens de ICY-titels, met begin en eind aan de live-kant (ms). Een titel staat
   // alleen om de `metaint` bytes in de stream (4 s bij 32 kbps), dus de wissel was ergens in
-  // het stuk daarvoor: begin zo vroeg mogelijk, eind zo laat mogelijk.
-  function icySongs() {
-    if (icy.C == null) return [];
-    const at = (p) => icy.C + (p / icy.rate) * 1000;
+  // het stuk daarvoor: begin zo vroeg mogelijk, eind zo laat mogelijk. Het laatste nummer
+  // loopt nog (open = true), behalve als er niets meer binnenkomt: dan tot de laatste byte.
+  function songsOf(conn, open) {
+    if (!conn || conn.C == null) return [];
+    const at = (p) => conn.C + (p / conn.rate) * 1000;
     const out = [];
-    icy.changes.forEach((c, i) => {
+    conn.changes.forEach((c, i) => {
       if (!isSongTitle(c.title)) return;
-      const next = icy.changes[i + 1];
+      const next = conn.changes[i + 1];
       const [artist, ...rest] = c.title.split(" - ");
-      out.push({ start: at(c.p - icy.metaint), end: next ? at(next.p) : Infinity, artist, title: rest.join(" - ") });
+      out.push({ start: at(c.p - conn.metaint), end: next ? at(next.p) : open ? Infinity : at(conn.bytes), artist, title: rest.join(" - ") });
     });
     return out;
+  }
+  function icySongs() {
+    return icy.past.concat(songsOf(icy.conn, icyLive()));
   }
 
   // Zelfde nummer uit tracklijst en stream herkennen ("Last Dance" = "Last dance",
@@ -503,12 +565,12 @@
     const t = tracks.find((t) =>
       heard >= t.start + cfg.streamDelayMinSec * 1000 - m &&
       heard <= t.end + cfg.streamDelayMaxSec * 1000 + m);
-    if (t) return { kind: "music", title: t.title, artist: t.artist, key: songKey(t.artist, t.title) };
+    if (t) return { kind: "music", title: t.title, artist: t.artist, key: songKey(t.artist, t.title), src: "tracklijst" };
     // Volgens de stream zelf: vanaf het moment dat de titel wisselt (dat hoor je pas ~22 s
     // later) tot het eind plus de buffer.
     const s = cfg.icy && icySongs().find((s) =>
       heard >= s.start - m && heard <= s.end + cfg.icy.lagMaxSec * 1000 + m);
-    if (s) return { kind: "music", title: s.title, artist: s.artist, key: songKey(s.artist, s.title) };
+    if (s) return { kind: "music", title: s.title, artist: s.artist, key: songKey(s.artist, s.title), src: "stream" };
     return { kind: "dj", title: "", artist: "" };
   }
 
@@ -603,9 +665,21 @@
       autoAdUntil = 0;
     }
     if (playing && Date.now() < autoAdUntil) return { kind: "ads" };
+    // Geen verse info (tracklijst al even niet binnen en geen titels uit de stream)? Dan weet de
+    // app niet of er een nummer loopt: geluid aan.
+    if (playing && !infoFresh()) return { kind: "dj", unsure: true };
     const seg = scheduled();
     if (seg) return seg;
     return { kind: "dj" };
+  }
+
+  // Weet de app nog wat er speelt? Ja als de tracklijst de laatste 10 s binnenkwam (die vraagt de
+  // app elke 3 s), of als de titels uit de stream binnenkomen. Net na het starten krijgt de app
+  // 10 s om de eerste info op te halen.
+  let playStartedAt = 0;
+  function infoFresh() {
+    const t = Date.now();
+    return t - Math.max(tracksOkAt, playStartedAt) < 10000 || icyLive();
   }
 
   const mmss = (ms) => { const s = Math.ceil(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
@@ -621,6 +695,7 @@
       return settings.hear.music ? { ...c, duck: false, reason: "Muziek" } : { ...c, duck: true, reason: "Muziek staat uit" };
     }
     if (adMuteUntil > t) return { ...c, duck: true, reason: "Stil tot het volgende nummer" };
+    if (c.unsure) return { ...c, duck: false, reason: "Geen info over nummers: geluid aan" };
     if (!settings.hear[k]) return { ...c, duck: true, reason: `${label} staat uit` };
     if (k === "news" && playing && !newsAllowed(c)) {
       return { ...c, duck: true, reason: `Nieuws al gehoord om ${clock(newsLast)}` };
@@ -634,8 +709,12 @@
     const level = d.duck ? (d.level ?? settings.duckLevel) : 1;
     if (playing) setVolume(level);
     if (playing) {
-      const key = `${d.kind}|${d.duck}`;
-      if (key !== lastLogged) { lastLogged = key; log(`Nu: ${KINDS[d.kind].label} · ${d.duck ? (level === 0 ? "stil" : "zacht") : "normaal volume"}`); }
+      const key = `${d.kind}|${d.duck}|${!!d.unsure}`;
+      if (key !== lastLogged) {
+        lastLogged = key;
+        const why = d.kind === "music" && now.src ? ` (${now.src})` : d.unsure ? " (geen info)" : "";
+        log(`Nu: ${KINDS[d.kind].label}${why} · ${d.duck ? (level === 0 ? "stil" : "zacht") : "normaal volume"}`);
+      }
     } else lastLogged = "";
 
     // "Nu"-kaart
@@ -732,7 +811,8 @@
   }
 
   setInterval(update, 1000);
-  setInterval(pollNowPlaying, cfg.pollMs);
+  // Tracklijst alleen vaak ophalen als de radio speelt.
+  setInterval(() => { if (playing) pollNowPlaying(); }, cfg.pollMs);
   setInterval(pollProgramme, 60 * 1000);
   pollNowPlaying();
   pollProgramme();

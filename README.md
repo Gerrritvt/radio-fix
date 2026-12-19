@@ -26,7 +26,9 @@ het geluid aan.
 - **Toch harder**: 5 minuten alles op normaal volume.
 - **Sneltoetsen** in de meldingsbalk, op het vergrendelscherm en op de koptelefoon: ⏭ = stil, ⏮ = weer harder.
 - De app leest de titel mee uit een tweede, zuinige stream (32 kbps, ~15 MB per uur extra), zodat
-  het begin van een nummer nooit zacht blijft.
+  het begin van een nummer nooit zacht blijft. Daarnaast vraagt hij elke 3 s de tracklijst op.
+- Weet de app even niet wat er speelt (geen tracklijst én geen titels uit de stream), dan blijft
+  het geluid aan. Het **logboek** laat zien waaraan een nummer herkend werd.
 
 **Oude versie** (zonder automatische herkenning): https://gerrritvt.github.io/radio-fix/stabiel/
 
