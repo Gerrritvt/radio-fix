@@ -59,6 +59,11 @@ window.RADIO_CONFIG = {
   // Een nieuw nummer zet het geluid altijd meteen weer aan.
   ads: { quietAfterSec: 32, maxSec: 360, learnThreshold: 0.75 },
 
+  // Top 2000 (v11): de lijst met per nummer de geplande uitzendtijd (zie top2000.js).
+  // {jaar} = jaar van de editie (in januari: vorig jaar). Alleen opgehaald in december en de
+  // eerste helft van januari. Gemeten 21-12-2026: 1,6 MB (300 kB gezipt), CORS werkt.
+  top2000: { url: "https://www.nporadio2.nl/api/charts/npo-radio-2-top-2000-van-{jaar}-12-25" },
+
   // Zelfde nummer als ?v= in index.html: voor de bestanden van de AudioWorklet.
-  assetVersion: 10,
+  assetVersion: 11,
 };

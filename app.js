@@ -408,6 +408,7 @@
           end: parseNpoTime(t.enddatetime),
           artist: t.artist || "",
           title: t.title || "",
+          image: t.image_url_400x400 || t.image_url_200x200 || "",
         });
       }
       for (const [k, t] of trackMap) if (t.end < Date.now() - 3600e3) trackMap.delete(k);
@@ -572,12 +573,16 @@
     const t = tracks.find((t) =>
       heard >= t.start + cfg.streamDelayMinSec * 1000 - m &&
       heard <= t.end + cfg.streamDelayMaxSec * 1000 + m);
-    if (t) return { kind: "music", title: t.title, artist: t.artist, key: songKey(t.artist, t.title), src: "tracklijst" };
+    if (t) return { kind: "music", title: t.title, artist: t.artist, key: songKey(t.artist, t.title), src: "tracklijst", start: t.start, image: t.image };
     // Volgens de stream zelf: vanaf het moment dat de titel wisselt (dat hoor je pas ~22 s
     // later) tot het eind plus de buffer.
     const s = cfg.icy && icySongs().find((s) =>
       heard >= s.start - m && heard <= s.end + cfg.icy.lagMaxSec * 1000 + m);
-    if (s) return { kind: "music", title: s.title, artist: s.artist, key: songKey(s.artist, s.title), src: "stream" };
+    if (s) {
+      // Hoes (en begintijd) uit de tracklijst, als het nummer daar al in staat.
+      const key = songKey(s.artist, s.title), tl = tracks.find((x) => songKey(x.artist, x.title) === key);
+      return { kind: "music", title: s.title, artist: s.artist, key, src: "stream", start: tl ? tl.start : s.start, image: tl ? tl.image : "" };
+    }
     return { kind: "dj", title: "", artist: "" };
   }
 
@@ -747,6 +752,24 @@
     else { title = "Reclame"; artist = "STER"; }
     $("title").textContent = title;
     $("artist").textContent = artist || "";
+
+    // Top 2000 (top2000.js): plek in de lijst en de kaart. Los van het volume: een fout hier
+    // mag het afspelen nooit raken.
+    let hit = null;
+    if (T2K) {
+      try {
+        if (playing && d.kind === "music") hit = T2K.find(now.artist, now.title);
+        T2K.render({ playing, hit, start: d.kind === "music" ? now.start || 0 : 0 });
+      } catch (err) { console.warn("Top 2000", err); }
+    }
+    // Hoes van het nummer: uit de tracklijst, anders uit de Top 2000-lijst.
+    const cover = playing && d.kind === "music" ? now.image || (hit && hit.cover) || "" : "";
+    const img = $("cover");
+    if ((img.dataset.src || "") !== cover) {
+      img.dataset.src = cover;
+      img.hidden = true;            // pas tonen als hij geladen is
+      if (cover) img.src = cover; else img.removeAttribute("src");
+    }
     let status = d.reason;
     if (!playing) status = "Gestopt";
     else if (!d.duck && d.reason === KINDS[d.kind].label) {
@@ -787,18 +810,24 @@
       const meta = {
         title: d.kind === "music" ? (now.title || "NPO Radio 2") : title,
         artist: d.kind === "music" ? (now.artist || "") : (d.duck ? d.reason.replace(/,? nog \d+:\d+$/, "") : (programme ? programme.name : "NPO Radio 2")),
+        album: hit ? T2K.label(hit) : "Radio Fix",
+        cover,
       };
       const key = JSON.stringify(meta);
       if (key !== lastMeta) {
         lastMeta = key;
+        const icon = { src: "icons/icon-512.png", sizes: "512x512", type: "image/png" };
         navigator.mediaSession.metadata = new MediaMetadata({
-          ...meta, album: "Radio Fix",
-          artwork: [{ src: "icons/icon-512.png", sizes: "512x512", type: "image/png" }],
+          title: meta.title, artist: meta.artist, album: meta.album,
+          artwork: cover ? [{ src: cover, sizes: "500x500" }, icon] : [icon],
         });
       }
     }
   }
   let lastMeta = "";
+  const T2K = window.RadioTop2000 || null;
+  $("cover").addEventListener("load", (e) => { e.target.hidden = !e.target.dataset.src; });
+  $("cover").addEventListener("error", (e) => { e.target.hidden = true; });
 
   // "Wat je hoort", in gewone woorden: "Muziek, nieuws (1× per 2 uur), weer en verkeer".
   const SUM_WORDS = { music: "muziek", news: "nieuws", weather: "weer", traffic: "verkeer", dj: "DJ", ads: "reclame" };

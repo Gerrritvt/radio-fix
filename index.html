@@ -9,7 +9,7 @@
   <title>Radio Fix</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="style.css?v=10">
+  <link rel="stylesheet" href="style.css?v=11">
 </head>
 <body>
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -26,6 +26,8 @@
       <symbol id="i-vol" viewBox="0 0 24 24"><path d="M4 9.5v5h3.5l5 4v-13l-5 4z"/><path d="M16 9a4 4 0 0 1 0 6M18.8 6.3a8 8 0 0 1 0 11.4"/></symbol>
       <symbol id="i-vol-low" viewBox="0 0 24 24"><path d="M4 9.5v5h3.5l5 4v-13l-5 4z"/><path d="M16 10a3 3 0 0 1 0 4"/></symbol>
       <symbol id="i-vol-off" viewBox="0 0 24 24"><path d="M4 9.5v5h3.5l5 4v-13l-5 4z"/><path d="M16.5 9.5l5 5M21.5 9.5l-5 5"/></symbol>
+      <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/></symbol>
+      <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5.5 5.5"/></symbol>
     </defs>
   </svg>
 
@@ -43,8 +45,14 @@
         <span class="chip"><svg class="ic"><use id="kindIcon" href="#i-radio"/></svg><span id="kindText">Radio</span></span>
         <span id="volBadge" class="vol" hidden><svg class="ic"><use id="volIcon" href="#i-vol"/></svg><span id="volText"></span></span>
       </div>
-      <p id="title" class="title">NPO Radio 2</p>
-      <p id="artist" class="artist">Tik op afspelen</p>
+      <div class="hero-main">
+        <div class="hero-text">
+          <p id="title" class="title">NPO Radio 2</p>
+          <p id="artist" class="artist">Tik op afspelen</p>
+        </div>
+        <img id="cover" class="cover" alt="" hidden>
+      </div>
+      <p id="t2k" class="t2k" hidden></p>
       <div class="hero-foot">
         <div class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
         <p id="statusText" class="status">Gestopt</p>
@@ -56,6 +64,29 @@
       <button id="override" class="pill strong" hidden>Toch harder</button>
       <button id="adBtn" class="pill" hidden>Stil tot volgende nummer</button>
       <button id="muteBtn" class="pill" hidden>Stil voor 3 min</button>
+    </section>
+
+    <section id="t2kCard" class="card t2k-card" hidden>
+      <div class="t2k-head"><h2>Top 2000</h2><span id="t2kDates" class="t2k-dates"></span></div>
+      <p id="t2kStatus" class="t2k-status"></p>
+      <div id="t2kNextBox" hidden>
+        <h3 id="t2kNextTitle" class="t2k-h">Straks</h3>
+        <ol id="t2kNext" class="t2k-list"></ol>
+      </div>
+      <div id="t2kFavBox" hidden>
+        <h3 class="t2k-h">Jouw nummers</h3>
+        <ol id="t2kFavs" class="t2k-list"></ol>
+        <p id="t2kNotifyInfo" class="t2k-note"></p>
+        <button id="t2kNotify" class="pill small" hidden>Seintje 10 min van tevoren</button>
+      </div>
+      <label class="t2k-h" for="t2kQuery">Wanneer komt jouw nummer?</label>
+      <div class="t2k-search"><svg class="ic"><use href="#i-search"/></svg><input id="t2kQuery" type="search" placeholder="Titel, artiest of plek" autocomplete="off" enterkeyhint="search"></div>
+      <p id="t2kHint" class="t2k-note">Tik op de ster om een nummer te bewaren: dan zie je hier wanneer het komt.</p>
+      <ol id="t2kResults" class="t2k-list"></ol>
+      <details class="t2k-facts">
+        <summary>Weetjes over de lijst</summary>
+        <ul id="t2kFacts"></ul>
+      </details>
     </section>
 
     <section class="card summary">
@@ -134,6 +165,7 @@
         <li>Reclame herkent de app aan het STER-geluidje tussen de spotjes. Nieuws, weer en verkeer schat hij op de klok.</li>
         <li>Wat je niet wilt horen, gaat vanzelf zachter. Muziek nooit: bij twijfel blijft het geluid aan.</li>
         <li>Staat iets ten onrechte zacht? Tik op <b>Toch harder</b>.</li>
+        <li>Rond de kerst zie je bij elk nummer de plek in de <b>Top 2000</b>. Zoek je favoriete nummer op en tik op de ster: dan zie je wanneer het komt, en krijg je vlak van tevoren een seintje.</li>
       </ul>
     </details>
 
@@ -170,8 +202,9 @@
   </main>
 
   <audio id="audio" preload="none"></audio>
-  <script src="config.js?v=10"></script>
-  <script src="jingles.js?v=10"></script>
-  <script src="app.js?v=10"></script>
+  <script src="config.js?v=11"></script>
+  <script src="jingles.js?v=11"></script>
+  <script src="top2000.js?v=11"></script>
+  <script src="app.js?v=11"></script>
 </body>
 </html>

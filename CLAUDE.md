@@ -8,6 +8,8 @@ instantie voor de **Top 2000** (vanaf 25 december). De gebruiker wil:
   zachter), en nieuws **hoogstens 1x per 2 uur** (instelbaar). Uit = zachter (stil / heel zacht / zacht);
 - een **eenvoudige pagina** (v10) die te volgen is voor iemand die de app niet kent: extra
   schakelaars, logboek en geavanceerde instellingen zitten achter uitklapblokken;
+- **Top 2000** (v11): plek in de lijst bij elk nummer, aftellen, "wanneer komt mijn nummer?",
+  eigen nummers bewaren met een seintje vooraf (zie "Top 2000" hieronder);
 - **hoofdregel: nooit muziek missen.** Bij twijfel blijft het geluid aan. Een reclame die
   er doorheen glipt is beter dan een gemist nummer.
 - (v6 en eerder: muziek en DJ hard, reclame en nieuws zacht.)
@@ -19,11 +21,11 @@ geef stappen voor mobiel (Chrome op Android, GitHub in de mobiele browser).
 - App: https://gerrritvt.github.io/radio-fix/ (GitHub Pages, branch `main`, root).
 - Pushen naar `main` = deployen (duurt ongeveer 1 minuut). Deploy-status:
   `gh api repos/Gerrritvt/radio-fix/actions/runs --jq '.workflow_runs[0]'`
-- **Na elke wijziging aan app.js, config.js, style.css, jingles.js of detector-*.js:** verhoog
-  het versienummer `?v=N` in `index.html` (4 plekken), `assetVersion` in `config.js`
+- **Na elke wijziging aan app.js, config.js, style.css, jingles.js, top2000.js of detector-*.js:** verhoog
+  het versienummer `?v=N` in `index.html` (5 plekken), `assetVersion` in `config.js`
   (voor de worklet-bestanden) **en** in `sw.js` (de `FILES`-lijst plus de `CACHE`-naam).
   GitHub Pages cachet 10 minuten. Zonder dit nummer laadde de telefoon de nieuwe HTML met
-  een oud script, en dan werkte niets meer. Huidige versie: **v10**.
+  een oud script, en dan werkte niets meer. Huidige versie: **v11**.
 - **Pushen vanuit Claude Code cloud**: alleen naar de eigen `claude/...`-werkbranch. Een push naar
   `main` of een andere branch wordt door de omgeving geweigerd (403). Live zetten gaat dus via
   een pull request die de gebruiker op de telefoon merget (GitHub in de mobiele browser).
@@ -38,8 +40,8 @@ geef stappen voor mobiel (Chrome op Android, GitHub in de mobiele browser).
   scope `stabiel/` af.
 
 ## Bestanden
-- `index.html` (v10): "Nu"-kaart (kleur per onderdeel, afspeelknop), knoppen (alleen als ze nodig
-  zijn), kaart **Wat je hoort** (samenvatting in gewone woorden, `renderSummary()` in `app.js`;
+- `index.html` (v11): "Nu"-kaart (kleur per onderdeel, hoes, Top 2000-plek `#t2k`, afspeelknop),
+  knoppen (alleen als ze nodig zijn), kaart **Top 2000** (`#t2kCard`, alleen rond de kerst), kaart **Wat je hoort** (samenvatting in gewone woorden, `renderSummary()` in `app.js`;
   `<details id="adjust">` "Aanpassen" met de schakelaars per onderdeel, "Hoe vaak" voor nieuws en
   "Volume als iets uit staat"), dichtgeklapt **Hoe werkt het?** (uitleg voor nieuwkomers) en
   **Geavanceerd** ("Stil voor"-minuten, volume gelijk trekken, sneltoetsen, logboek, geleerde
@@ -52,19 +54,23 @@ geef stappen voor mobiel (Chrome op Android, GitHub in de mobiele browser).
 - `detector-core.js`: kenmerken (FFT, 32 log-banden 200-6000 Hz, 50 frames/s) en `Matcher`
   (correlatie met vingerafdrukken, ongevoelig voor volume). Draait in de worklet én in Node.
 - `detector-worklet.js`: AudioWorklet `jingle-detector`. Meldt treffers, leert reclames.
+- `top2000.js` (v11): alles van de Top 2000 (`window.RadioTop2000`: `find()`, `render()`, `label()`).
+  Staat los van het volume; `app.js` roept het aan in `update()` binnen een try/catch.
 - `jingles.js`: vingerafdrukken van het STER-tussengeluid en de STER-eindjingle (`window.RADIO_JINGLES`).
 - `tools/`: `simulate.js` (worklet naspelen op een opname), `e2e.js` (Playwright-test met een
   opname als stream), `e2e-onderdelen.js` (scenariotest met nepklok: schakelaars, nieuws 1x per
   N uur, weer/verkeer, ICY, v10: uitklapblokken, samenvatting, eenmalig omzetten van
   v9-instellingen; moet "Alles goed" geven), `e2e-achterelkaar.js` (v9, nepklok: twee
   nummers vlak na elkaar zonder ICY, late tracklijst, oudere lijst tussendoor, tracklijst weg; moet
-  "Alles goed" geven, v8 faalt erop), `e2e-icy-waakhond.js` (v9, echte klok, ~50 s: nep-ICY-server
+  "Alles goed" geven, v8 faalt erop), `e2e-top2000.js` (v11, nepklok, nep-lijst van 2000 nummers:
+  herkennen, "Nu"-kaart, zoeken, bewaren, seintje, vóór/tijdens/na; moet "Alles goed" geven; draait in
+  Chromium `channel: "chromium"`, want in de oude headless-modus zijn meldingen altijd geweigerd), `e2e-icy-waakhond.js` (v9, echte klok, ~50 s: nep-ICY-server
   die blijft hangen; app moet opnieuw verbinden en het nummer hard houden), `naspelen.js` (stuk van een opname in de
   app afspelen alsof het live is, met de tracklijst zoals die toen was), `features.js`, en
   `analyse/` (opnemen, uitschrijven met Whisper, herhalingen zoeken, vingerafdrukken maken; zie
   `tools/analyse/LEESMIJ.md`).
 - `sw.js`: service worker. Network-first met `cache: "no-cache"`; de stream en de NPO-API
-  worden nooit gecachet.
+  worden nooit gecachet. Tik op een Top 2000-seintje: app naar voren halen (`notificationclick`).
 - `manifest.webmanifest` en `icons/`: maken de app installeerbaar ("Toevoegen aan startscherm").
 
 ## Hoe app.js beslist (`classify()` en `decide()`)
@@ -147,6 +153,38 @@ Overige onderdelen:
 - **Media Session**: titel en artiest in de meldingsbalk. play/pause/stop, plus
   nexttrack = stil X min, previoustrack = harder.
 - Instellingen staan in `localStorage` onder de sleutel `radiofix.settings`.
+
+## Top 2000 (v11, `top2000.js`)
+- **Bron**: `https://www.nporadio2.nl/api/charts/npo-radio-2-top-2000-van-2026-12-25` (in `config.js`
+  als `.../van-{jaar}-12-25`; in januari geldt vorig jaar). Gemeten 21-12-2026: lijst al compleet,
+  1,6 MB (300 kB gezipt), CORS werkt voor `gerrritvt.github.io`. Per plek: `position`
+  (`current`, `previous`, `type` = risen/fallen/new/stale), `track` (`artist`, `title`, `id`,
+  `coverUrl` (soms `null`), `previewUrl`, `historyUrl`) en de **geplande** uitzendtijd
+  (`broadcastTime`, `broadcastUnixTime`, `broadcastTimeFormatted` = uurblok). #2000 om 25-12 00:02,
+  #1 om 31-12 23:51; elk uur begint rond hh:02. Ook links naar Excel en PDF (`downloadUrls`).
+- Alleen opgehaald in december en tot 15 januari; bewaard (compact, ~320 kB) in `localStorage`
+  `radiofix.top2000`, tijdens de uitzending elk half uur vers (misschien schuift NPO de tijden), anders
+  elke 6 uur. Kaart verdwijnt 14 dagen na het eind.
+- **Herkennen** (`find()`): de titel moet kloppen na normaliseren (hoofdletters, accenten, alles
+  tussen haakjes zoals "(Albumversie)", `&` = and, leestekens weg; ook zonder " - toevoeging" of
+  "feat. ..."), plus minstens één woord uit de artiestnaam. Twee versies (gewoon en "(Live)"):
+  tijdens de Top 2000 die volgens het schema het dichtst bij nu zit, anders precies dezelfde titel.
+  Live getest 21-12 op 49 gedraaide nummers: 22 gevonden, alle goed, geen enkele gemist.
+  `miniplayer/info` heeft `radioTracks.id` = `track.id` uit de lijst, maar alleen per minuut: niet gebruikt.
+- **Schema en uitlopen**: begint het herkende nummer later dan gepland (begintijd uit de tracklijst),
+  dan schuiven de tijden voor de rest van **dat uur** mee ("Loopt 3 min achter op het schema").
+  Zonder herkend nummer (20 min) geldt het schema. Tussen de nummers toont de "Nu"-kaart "Hierna: #...".
+- **Eigen nummers**: ster in de "Nu"-kaart, bij "Straks" of in de zoekresultaten; `localStorage`
+  `radiofix.top2000.favs` (track-id's). **Seintje** ~10 min van tevoren via
+  `registration.showNotification` (op Android kan `new Notification()` niet), alleen als de app open
+  staat (geen pushserver). Eén per nummer per editie (`radiofix.top2000.told`), pas als het gelukt is.
+  Toestemming vraagt de knop "Seintje 10 min van tevoren".
+- **Hoes**: uit de tracklijst (`image_url_400x400`), anders uit de Top 2000-lijst; ook in de
+  meldingsbalk (Media Session `artwork`, `album` = "Top 2000 · #542"). `npo-artistdb.b-cdn.net`
+  staat niet in de cloud-omgeving: hoezen zijn hier niet te zien, op de telefoon wel.
+- Ideeën: voorproefje (`previewUrl`, 30 s) afspelen botst met de radio; link naar
+  `https://www.nporadio2.nl` + `historyUrl` (plekken door de jaren heen); eigen nummers in de
+  agenda zetten (dan ook een herinnering als de app dicht is).
 
 ## Databronnen (gemeten op 18-12-2026)
 - **Stream**: `https://icecast.omroep.nl/radio2-bb-mp3`. MP3, 192 kbps, Icecast, CORS-headers
@@ -253,8 +291,9 @@ Overige onderdelen:
 - **Time-shift**: stream bufferen en een paar minuten achter live luisteren, zodat reclame echt
   overgeslagen kan worden zonder iets te missen. Vereist zelf fetchen en MediaSource; dan kan
   de ICY-titel uit dezelfde stream komen (scheelt de tweede stream).
-- **Top 2000-positie** tonen in de "Nu"-kaart. `miniplayer/info` heeft bij `radioTrackPlays` een veld
-  `cmsChartEditionPositions` (nu `null`); waarschijnlijk staat daar tijdens de Top 2000 de positie.
+- **Top 2000 op de telefoon testen** (v11): seintje met scherm uit, hoes in de meldingsbalk, en
+  klopt "Loopt X min achter" met wat je hoort? Kijk op 25-12 of `broadcastTime` in de lijst
+  wordt bijgewerkt naar de echte tijden (dan kan de uitloop-correctie misschien weg).
 - **Manifest-shortcuts** (lang drukken op het app-icoon). Risico: een shortcut herlaadt de
   pagina en stopt de audio. Onderzoek `launch_handler: {client_mode: "focus-existing"}` en
   `launchQueue` op Android.
