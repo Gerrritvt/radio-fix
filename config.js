@@ -15,8 +15,10 @@ window.RADIO_CONFIG = {
   // Titels meelezen uit de stream zelf (ICY), via de zuinige AAC-stream van 32 kbps
   // (~15 MB per uur extra). De titel wisselt precies als een nummer begint; de tracklijst
   // meldt het soms pas ~30 s later. lagMaxSec: hoe lang na het eind (live) het nummer in de
-  // app nog kan doorklinken (Icecast-buffer van ~22 s plus marge).
-  icy: { url: "https://icecast.omroep.nl/radio2-sb-aac", idlePattern: "NPO Radio ?2", lagMaxSec: 30 },
+  // app nog kan doorklinken (Icecast-buffer van ~22 s plus marge). tailSec: marge als de stream
+  // de titel echt zag verdwijnen (de titelstream loopt zelf al 2-6 s achter).
+  // leadSec: tijdens herkende reclame gaat het geluid zoveel seconden vóór het nummer weer hard.
+  icy: { url: "https://icecast.omroep.nl/radio2-sb-aac", idlePattern: "NPO Radio ?2", lagMaxSec: 30, tailSec: 1, leadSec: 8 },
 
   // Hoeveel seconden je de stream later hoort dan de tijden in de NPO-tracklijst.
   // Gemeten 18-12: de live-kant van de stream loopt ~8 s achter, en Icecast stuurt bij
@@ -25,6 +27,8 @@ window.RADIO_CONFIG = {
   // van (begin + min) tot (eind + max): liever te lang hard dan iets missen.
   streamDelayMinSec: 4,
   streamDelayMaxSec: 32,
+  // Zoveel seconden na startdatetime begint een nummer minstens aan de live-kant (gemeten 8 tot 16 s).
+  trackLiveLagSec: 8,
   // Extra marge rond begin/eind van een nummer.
   songMarginSec: 4,
 
@@ -57,7 +61,12 @@ window.RADIO_CONFIG = {
   // learnThreshold: drempel voor geleerde reclames (0-1). Gemeten buiten reclameblokken en
   // buiten nummers: max 0.60; een herhaalde reclame scoort 0.96-0.99.
   // Een nieuw nummer zet het geluid altijd meteen weer aan.
-  ads: { quietAfterSec: 32, maxSec: 360, learnThreshold: 0.75 },
+  // blockSec: zo lang reclame na een startjingle als de eindjingle gemist wordt.
+  ads: { quietAfterSec: 32, blockSec: 270, maxSec: 360, learnThreshold: 0.75 },
+
+  // Wanneer binnen het nieuwsvenster (schedule) is het echt nieuws? Zie newsNow() in app.js.
+  // Seconden t.o.v. het hele uur (live-kant), behalve maxSec (vanaf de eindjingle).
+  news: { blockBeforeSec: 300, endBeforeSec: 170, maxSec: 200, listenFromSec: 0, fallbackSec: 45 },
 
   // Top 2000 (top2000.js): info per nummer en de eigen lijst. Heeft geen invloed op het geluid.
   // from/to: de uitzending, met wat marge. doneAfterMin: zoveel minuten na de geplande tijd geldt
@@ -85,5 +94,5 @@ window.RADIO_CONFIG = {
   },
 
   // Zelfde nummer als ?v= in index.html: voor de bestanden van de AudioWorklet.
-  assetVersion: 12,
+  assetVersion: 13,
 };

@@ -128,16 +128,18 @@
   // Een AudioWorklet (detector-worklet.js) luistert mee, vóór de volumeknop, dus ook als
   // het geluid zacht staat, en vergelijkt het geluid met vingerafdrukken (jingles.js):
   //  - STER-tussengeluid (tussen twee reclames)  -> reclame, en dat blijft zo zolang ze komen
+  //  - STER-startjingle (blok na het nieuws)     -> reclame tot de eindjingle
   //  - STER-eindjingle                           -> geen reclame meer
   //  - een eerder geleerde reclame               -> reclame (een blok begint zonder jingle)
   // Reclame houdt op bij: de eindjingle, een nieuw nummer, cfg.ads.quietAfterSec zonder
-  // nieuw reclamesignaal, of na in totaal cfg.ads.maxSec.
+  // nieuw reclamesignaal (na een startjingle: cfg.ads.blockSec), of na in totaal cfg.ads.maxSec.
   let detector = null;
   let detectorState = "uit";          // "uit" | "laden" | "actief" | "niet beschikbaar"
+  let detectorSince = 0;              // sinds wanneer de herkenning meeluistert (live-tijd)
   let autoAdSince = 0;
   let autoAdUntil = 0;
   let autoAdTrack = null;             // nummer dat speelde toen de reclame begon
-  let lastEndJingle = 0;              // laatste STER-eindjingle (klok van de telefoon)
+  let marks = [];                     // laatste reclamesignalen: { role, at } in live-tijd (zie newsNow)
   const builtin = (window.RADIO_JINGLES && window.RADIO_JINGLES.templates) || [];
   const LEARNED_KEY = "radiofix.learnedAds";
   const MAX_LEARNED = 80;
@@ -236,10 +238,11 @@
     const pct = ` (${Math.round(msg.score * 100)}%)`;
     if (!playing) { log(`${label}${pct}`); return; }
     const t = Date.now();
+    marks.push({ role: msg.role, at: liveNow() });
+    if (marks.length > 60) marks.shift();
     if (msg.role === "end") {
       log(`${label}${pct}` + (t < autoAdUntil ? ": reclame voorbij" : ""));
       autoAdUntil = 0;
-      lastEndJingle = t;
     } else {
       // Een geleerde reclame tijdens een nummer: niets doen (misschien gebruikt een reclame dat nummer).
       if (msg.role === "learned" && now.kind === "music") { log(`${label} tijdens nummer: genegeerd${pct}`); return; }
@@ -250,7 +253,9 @@
       } else {
         log(`${label}${pct}`);
       }
-      autoAdUntil = Math.min(t + cfg.ads.quietAfterSec * 1000, autoAdSince + cfg.ads.maxSec * 1000);
+      // Na de startjingle duurt het blok tot de eindjingle; losse signalen daarna maken dat niet korter.
+      const hold = msg.role === "start" ? cfg.ads.blockSec : cfg.ads.quietAfterSec;
+      autoAdUntil = Math.min(Math.max(autoAdUntil, t + hold * 1000), autoAdSince + cfg.ads.maxSec * 1000);
     }
     update();
   }
@@ -276,16 +281,20 @@
   // en elke hapering (geluid wacht op het netwerk) komt daar bovenop. Die haperingen meten we:
   // verstreken tijd op de klok min de tijd die het geluid echt gespeeld heeft.
   let playClockStart = 0;
+  let srcSetAt = 0, startupMs = 0;    // tijd tussen verbinden en geluid: zoveel loop je extra achter
   function stallMs() {
     if (!playing || !playClockStart) return 0;
     const s = Math.round(Date.now() - playClockStart - currentAudio.currentTime * 1000);
     return Math.max(0, Math.min(s, 10 * 60 * 1000));
   }
   function onPlaying() {
-    if (!playClockStart) playClockStart = Date.now() - currentAudio.currentTime * 1000;
+    if (playClockStart) return;
+    playClockStart = Date.now() - currentAudio.currentTime * 1000;
+    startupMs = Math.max(0, Math.min(playClockStart - srcSetAt, 15000));
   }
   function setStreamSrc(el) {
     playClockStart = 0;
+    srcSetAt = Date.now();
     el.src = cfg.streamUrl + "?t=" + Date.now();
   }
 
@@ -305,6 +314,8 @@
     }
     playing = true;
     playStartedAt = Date.now();
+    marks = [];
+    detectorSince = liveNow();
     startIcy();
     pollNowPlaying();
     update();
@@ -556,7 +567,7 @@
       if (!isSongTitle(c.title)) return;
       const next = conn.changes[i + 1];
       const [artist, ...rest] = c.title.split(" - ");
-      out.push({ start: at(c.p - conn.metaint), end: next ? at(next.p) : open ? Infinity : at(conn.bytes), artist, title: rest.join(" - ") });
+      out.push({ start: at(c.p - conn.metaint), end: next ? at(next.p) : open ? Infinity : at(conn.bytes), sure: !!next, artist, title: rest.join(" - ") });
     });
     return out;
   }
@@ -570,24 +581,39 @@
 
   // Wat hoor je op dit moment? De vertraging van de stream is niet precies bekend
   // (zie config.js), dus een nummer telt van het vroegst tot het laatst mogelijke moment.
+  // Het eind: zag de stream de titel echt verdwijnen (sure), dan is dat precies bekend en is de ruime
+  // marge niet nodig. Die marge liet na elk nummer ~20 s hard doorlopen, ook als daar direct reclame
+  // begon (gemeten 25-12). Zonder die zekerheid blijft de ruime marge staan: liever te lang hard.
+  // Het begin: een nummer is bekend zo'n 20 s voordat je het hoort, en dan gaat het geluid alvast hard.
+  // Loopt er op dat moment herkende reclame, dan pas cfg.icy.leadSec voordat je het nummer hoort
+  // (anders is de laatste reclame van het blok toch nog hard).
   function computeNow() {
     const heard = Date.now() - stallMs();
     const m = cfg.songMarginSec * 1000;
-    const t = tracks.find((t) =>
-      heard >= t.start + cfg.streamDelayMinSec * 1000 - m &&
-      heard <= t.end + cfg.streamDelayMaxSec * 1000 + m);
+    const songs = cfg.icy ? icySongs() : [];
+    const tail = cfg.bufferLagSec * 1000 + startupMs + cfg.icy.tailSec * 1000;
+    const trackEnd = (t) => {
+      const wide = t.end + cfg.streamDelayMaxSec * 1000 + m;
+      const s = icyLive() && songs.find((s) => s.sure && s.start < t.end && Math.abs(s.end - t.end) < 20000);
+      return s ? Math.min(wide, Math.max(t.end, s.end) + tail) : wide;
+    };
+    const inAds = Date.now() < autoAdUntil;
+    const soon = (cfg.bufferLagSec - cfg.icy.leadSec) * 1000;
+    const trackStart = (t) => t.start + (inAds ? cfg.trackLiveLagSec * 1000 + soon : cfg.streamDelayMinSec * 1000 - m);
+    const t = tracks.find((t) => heard >= trackStart(t) && heard <= trackEnd(t));
     if (t) return { kind: "music", title: t.title, artist: t.artist, nr: t.nr, key: songKey(t.artist, t.title), src: "tracklijst" };
     // Volgens de stream zelf: vanaf het moment dat de titel wisselt (dat hoor je pas ~22 s
     // later) tot het eind plus de buffer.
-    const s = cfg.icy && icySongs().find((s) =>
-      heard >= s.start - m && heard <= s.end + cfg.icy.lagMaxSec * 1000 + m);
+    const s = songs.find((s) =>
+      heard >= s.start + (inAds ? soon : -m) && heard <= s.end + (s.sure && icyLive() ? tail : cfg.icy.lagMaxSec * 1000 + m));
     if (s) return { kind: "music", title: s.title, artist: s.artist, key: songKey(s.artist, s.title), src: "stream" };
     return { kind: "dj", title: "", artist: "" };
   }
 
   // Vaste onderdelen rond het uur (cfg.schedule, gemeten aan de live-kant van de stream).
+  const liveNow = () => Date.now() - stallMs() - cfg.bufferLagSec * 1000;
   function scheduled() {
-    const tLive = Date.now() - stallMs() - cfg.bufferLagSec * 1000;
+    const tLive = liveNow();
     const d = new Date(tLive);
     const hourStart = tLive - ((d.getMinutes() * 60 + d.getSeconds()) * 1000 + d.getMilliseconds());
     // Ook het volgende uur bekijken: het nieuws kan vóór het hele uur beginnen.
@@ -596,11 +622,31 @@
         if (tLive >= base + seg.from * 1000 && tLive < base + seg.to * 1000) {
           // Bulletin = het hele (of halve) uur waar het bij hoort, op de minuut afgerond.
           const slot = Math.round((base + (seg.slot || 0) * 1000) / 60e3) * 60e3;
+          if (seg.kind === "news" && !newsNow(tLive, base)) return null;
           return { kind: seg.kind, slot };
         }
       }
     }
     return null;
+  }
+
+  // Is het binnen het nieuwsvenster ook echt nieuws, of (nog) reclame of gepraat? In dat venster zit
+  // vaak een STER-blok vóór het nieuws en nog een erna (gemeten 25-12, zie CLAUDE.md). Daarom:
+  //  - het nieuws begint na de eindjingle van het blok ervoor en duurt hoogstens cfg.news.maxSec;
+  //  - na een startjingle is het reclame, en daarna komt er geen nieuws meer;
+  //  - nog geen jingle gehoord? Dan vóór cfg.news.fallbackSec nog geen nieuws, daarna wel (er zijn uren
+  //    zonder reclame vóór het nieuws).
+  // Luistert de herkenning niet mee, of pas sinds kort, dan telt het hele venster.
+  function newsNow(tLive, base) {
+    const n = cfg.news;
+    const from = base - n.blockBeforeSec * 1000;
+    const seen = marks.filter((m) => m.at >= from);
+    const end = seen.find((m) => m.role === "end" && m.at < base + n.endBeforeSec * 1000);
+    if (end) return tLive < end.at + n.maxSec * 1000 && !seen.some((m) => m.role === "start" && m.at > end.at);
+    if (seen.some((m) => m.role === "start")) return false;
+    const listening = webAudioOk && (detectorState === "actief" || detectorState === "laden") &&
+      detectorSince <= base + n.listenFromSec * 1000;
+    return !listening || tLive >= base + n.fallbackSec * 1000;
   }
 
   // Nieuws hoogstens één keer per settings.newsEveryH uur.

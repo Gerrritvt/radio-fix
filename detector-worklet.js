@@ -3,8 +3,12 @@
 //
 // Rollen van vingerafdrukken:
 //   "sep"     STER-tussengeluid (tussen twee reclames)       -> reclame
+//   "start"   STER-startjingle (begin van het blok na het nieuws) -> reclame
 //   "end"     STER-eindjingle (einde van het blok)            -> geen reclame meer
 //   "learned" begin van een reclame die we eerder hoorden     -> reclame
+//
+// Start- en eindjingle lijken op elkaar (gemeten 25-12: de juiste scoort 0,96 of hoger, de andere
+// ~0,7). Daarom beslist de hoogste score: na de eerste treffer nog PICK_FRAMES wachten.
 //
 // Leren: na een tussengeluid begint een reclame. Komt binnen 5-75 s weer een
 // tussengeluid, dan was het zeker een reclame, en onthouden we de eerste seconden ervan. Begint een blok later met die reclame, dan herkennen we
@@ -15,6 +19,7 @@ const LEARN_FRAMES = 2 * FPS;          // 2 s per geleerde reclame
 const LEARN_SKIP = 10;                 // 0,2 s na de melding van het tussengeluid beginnen
 const LEARN_MIN = 5 * FPS, LEARN_MAX = 75 * FPS;
 const COOLDOWN_SEC = 5;
+const PICK_FRAMES = 25;                // 0,5 s: start of eind? De hoogste score wint
 
 class JingleDetector extends AudioWorkletProcessor {
   constructor(options) {
@@ -31,6 +36,7 @@ class JingleDetector extends AudioWorkletProcessor {
     this.lastHit = {};
     this.peak = {};
     this.lastStats = 0;
+    this.pick = null;                  // { until: frameNo, id, score }: start- of eindjingle in beeld
     this.pending = null;               // { start: frameNo, frames: Float32Array | null }
     this.onFrame = this.onFrame.bind(this);
     this.port.onmessage = (e) => this.onMessage(e.data);
@@ -75,10 +81,22 @@ class JingleDetector extends AudioWorkletProcessor {
       if (m.role === "learned") { if (s > learnedPeak) learnedPeak = s; }
       else if (!(this.peak[id] >= s)) this.peak[id] = s;
       if (s < m.threshold) continue;
+      if (m.role === "start" || m.role === "end") {
+        if (this.pick) { if (s > this.pick.score) { this.pick.id = id; this.pick.score = s; } }
+        else if (currentTime - (this.lastHit.block ?? -1e9) >= COOLDOWN_SEC) this.pick = { until: this.frameNo + PICK_FRAMES, id, score: s };
+        continue;
+      }
       if (currentTime - (this.lastHit[id] ?? -1e9) < COOLDOWN_SEC) continue;
       this.lastHit[id] = currentTime;
       this.port.postMessage({ type: "hit", id, role: m.role, score: s, time: currentTime });
-      if (m.role === "sep" || m.role === "end") this.marker(m.role);
+      if (m.role === "sep") this.marker(m.role);
+    }
+    if (this.pick && this.frameNo >= this.pick.until) {
+      const { id, score } = this.pick, role = this.meta[id].role;
+      this.pick = null;
+      this.lastHit.block = currentTime;
+      this.port.postMessage({ type: "hit", id, role, score, time: currentTime });
+      this.marker(role);
     }
     if (learnedPeak > -1 && !(this.peak.learned >= learnedPeak)) this.peak.learned = learnedPeak;
 

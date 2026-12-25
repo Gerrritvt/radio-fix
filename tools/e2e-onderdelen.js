@@ -100,22 +100,22 @@ function check(name, got, want) {
 
   let s = await goTo("16:58:10");
   check("na een nummer: DJ zacht", `${s.kind}/${s.vol}`, "DJ en tussendoor/Zachter");
-  s = await goTo("17:00:30");
+  s = await goTo("17:02:00");
   check("nieuws 17:00 (eerste keer): hoorbaar", `${s.kind}/${s.vol}`, "Nieuws/Normaal");
   s = await goTo("17:06:30");
   check("nummer: hoorbaar", `${s.kind}/${s.vol}/${s.title}`, "Muziek/Normaal/Dancing Queen");
-  s = await goTo("18:00:30");
+  s = await goTo("18:02:00");
   check("nieuws 18:00: al gehoord, zacht", `${s.kind}/${s.vol}`, "Nieuws/Zachter");
   check("reden", s.status, /al gehoord om 17:00/);
   s = await goTo("18:21:00");
   check("nummer na nieuws", `${s.kind}/${s.vol}`, "Muziek/Normaal");
-  s = await goTo("19:00:30");
+  s = await goTo("19:02:00");
   check("nieuws 19:00: weer hoorbaar", `${s.kind}/${s.vol}`, "Nieuws/Normaal");
   check("info onder Nieuws", s.news, /Gehoord om 19:00 · volgende om 21:00/);
 
   // Elk uur
   await page.click('input[name="newsEvery"][value="1"]');
-  s = await goTo("20:00:30");
+  s = await goTo("20:02:00");
   check("elk uur: 20:00 hoorbaar", `${s.kind}/${s.vol}`, "Nieuws/Normaal");
 
   // DJ aan, nieuws uit, stil-stand
@@ -124,14 +124,14 @@ function check(name, got, want) {
   check("samenvatting na wijzigen", await sum(), "Muziek, weer, verkeer en DJ | Heel zacht: Nieuws en reclame");
   s = await goTo("20:20:00");
   check("DJ aan: tussen nummers hoorbaar", `${s.kind}/${s.vol}`, "DJ en tussendoor/Normaal");
-  s = await goTo("21:00:30");
+  s = await goTo("21:02:00");
   check("nieuws uit: zacht", `${s.kind}/${s.vol}`, "Nieuws/Zachter");
   await page.click("#override");
-  s = await goTo("21:01:00");
+  s = await goTo("21:02:10");
   check("toch harder", `${s.vol}`, "Normaal");
   check("toch harder: reden", s.status, /Toch harder/);
   await page.click("#muteBtn");
-  s = await goTo("21:01:30");
+  s = await goTo("21:02:30");
   check("stil voor 3 min", `${s.vol}`, "Stil");
 
   // Weer en verkeer rond half (geschat op tijd): standaard aan (v10). DJ staat hier aan.

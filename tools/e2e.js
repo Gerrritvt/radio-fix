@@ -25,7 +25,7 @@ const [mp3, secs = "150", tracksFile] = process.argv.slice(2);
   const page = await context.newPage();
   page.on("console", (m) => { if (m.type() === "warning" || m.type() === "error") console.log("console:", m.text()); });
   page.on("pageerror", (e) => console.log("pageerror:", e.message));
-  await page.goto("http://localhost:8123/?e2e=" + Date.now());
+  await page.goto((process.env.APP || "http://localhost:8123") + "/?e2e=" + Date.now());
   await page.click("#play");
   let last = "";
   const t0 = Date.now();
