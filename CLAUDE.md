@@ -23,7 +23,7 @@ geef stappen voor mobiel (Chrome op Android, GitHub in de mobiele browser).
   het versienummer `?v=N` in `index.html` (6 plekken), `assetVersion` in `config.js`
   (voor de worklet-bestanden) **en** in `sw.js` (de `FILES`-lijst plus de `CACHE`-naam).
   GitHub Pages cachet 10 minuten. Zonder dit nummer laadde de telefoon de nieuwe HTML met
-  een oud script, en dan werkte niets meer. Huidige versie: **v12**.
+  een oud script, en dan werkte niets meer. Huidige versie: **v13**.
 - **Pushen vanuit Claude Code cloud**: alleen naar de eigen `claude/...`-werkbranch. Een push naar
   `main` of een andere branch wordt door de omgeving geweigerd (403). Live zetten gaat dus via
   een pull request die de gebruiker op de telefoon merget (GitHub in de mobiele browser).
@@ -52,13 +52,15 @@ geef stappen voor mobiel (Chrome op Android, GitHub in de mobiele browser).
 - `detector-core.js`: kenmerken (FFT, 32 log-banden 200-6000 Hz, 50 frames/s) en `Matcher`
   (correlatie met vingerafdrukken, ongevoelig voor volume). Draait in de worklet én in Node.
 - `detector-worklet.js`: AudioWorklet `jingle-detector`. Meldt treffers, leert reclames.
-- `jingles.js`: vingerafdrukken van het STER-tussengeluid en de STER-eindjingle (`window.RADIO_JINGLES`).
+- `jingles.js`: vingerafdrukken van het STER-tussengeluid, de STER-eindjingle en (v13) de STER-startjingle
+  (`window.RADIO_JINGLES`).
 - `tools/`: `simulate.js` (worklet naspelen op een opname), `e2e.js` (Playwright-test met een
   opname als stream), `e2e-onderdelen.js` (scenariotest met nepklok: schakelaars, nieuws 1x per
   N uur, weer/verkeer, ICY, v10: uitklapblokken, samenvatting, eenmalig omzetten van
   v9-instellingen; moet "Alles goed" geven), `e2e-achterelkaar.js` (v9, nepklok: twee
   nummers vlak na elkaar zonder ICY, late tracklijst, oudere lijst tussendoor, tracklijst weg; moet
-  "Alles goed" geven, v8 faalt erop), `e2e-icy-waakhond.js` (v9, echte klok, ~50 s: nep-ICY-server
+  "Alles goed" geven, v8 faalt erop), `e2e-nieuwsblok.js` (v13, nepklok: reclame vóór en na het nieuws,
+  gemiste jingles, later ingeschakeld; moet "Alles goed" geven), `e2e-icy-waakhond.js` (v9, echte klok, ~50 s: nep-ICY-server
   die blijft hangen; app moet opnieuw verbinden en het nummer hard houden), `naspelen.js` (stuk van een opname in de
   app afspelen alsof het live is, met de tracklijst zoals die toen was), `features.js`, en
   `analyse/` (opnemen, uitschrijven met Whisper, herhalingen zoeken, vingerafdrukken maken; zie
@@ -80,7 +82,7 @@ geef stappen voor mobiel (Chrome op Android, GitHub in de mobiele browser).
    ICY-titel uit de stream (zie Databronnen). Muziek gaat voor alles.
 2. **Reclame** (`ads`): automatisch herkend (zie hieronder).
 3. **Vast onderdeel op tijd** (`cfg.schedule`, live-kant + `bufferLagSec` 22 s + gemeten haperingen):
-   nieuws hh:-1:15 tot hh:+4:50, verkeer hh:04:50-hh:06:40, weer hh:30:45-hh:31:35,
+   nieuws hh:-1:15 tot hh:+4:50 (v13: alleen het echte nieuws daarbinnen, zie hieronder), verkeer hh:04:50-hh:06:40, weer hh:30:45-hh:31:35,
    verkeer hh:31:35-hh:33:20. Er is **geen geluidje** gevonden waaraan nieuws, weer of verkeer
    te herkennen zijn: dit is een schatting op basis van metingen (zie Databronnen).
 4. **Geen info** (v9, `infoFresh()`): komt de tracklijst al 10 s niet binnen én zijn er geen
@@ -108,7 +110,33 @@ Instellingen in `localStorage` `radiofix.settings` (`hear`, `hearV`, `newsEveryH
 instellingen zonder `hearV` krijgen eenmalig weer en verkeer aan (tot v9 standaard uit, en dat
 werd mee bewaard); daarna blijft een eigen keuze staan.
 
+## Reclame rond het nieuws (v13, gemeten 25-12-2026, Top 2000)
+**De klacht** ("ik hoor weer reclame op normaal volume", 25-12 om 21:59): het vaste nieuwsvenster
+(hh:-1:15 tot hh:+4:50) bevat twee STER-blokken. Die werden alleen reclame als het **tussengeluid** herkend
+werd, en dat zat op 25-12 op Radio 2 **in geen van de 4 blokken** (max 46%; op 3FM om 23:00 nog wel). Alles heette
+  dus "Nieuws" en stond hard.
+- **Nieuw: een startjingle** (~3 s) opent elk blok, ook dat vóór het nieuws. Hij lijkt op de eindjingle
+  (~0,7), dus in v12 gold hij zelfs als "reclame voorbij". De juiste jingle scoort 0,92-1,00, al het andere
+  hooguit 0,24. In 3 uur opname (Radio 2, Radio 1, 3FM) geen vals alarm, en de twee blokken van 3FM om 23:00
+  (niet gebruikt bij het maken) ook allemaal gevonden (start daar 0,79 en 0,90). De worklet wacht 0,5 s na de eerste
+  treffer en kiest de hoogste score (`PICK_FRAMES`). Drempel van beide: 0,55.
+- **Verloop** (live): reclame ..-22:00:07, nieuws+weer, reclame 22:02:05-22:04:37, nummer. En 22:57:48-23:00:14,
+  nieuws, 23:02:31-23:04:22, nummer. Eén blok duurde 1:50 tot 2:30.
+- `newsNow()` in `app.js`: nieuws begint na de eindjingle van het eerste blok (max `news.maxSec` 200 s) en stopt bij
+  de volgende startjingle. Geen enkele jingle gehoord: nieuws vanaf hh:+0:20 (`fallbackSec`). Herkenning niet
+  beschikbaar, of pas na het hele uur gestart: het hele venster telt (zoals voorheen).
+- Na een startjingle blijft het reclame tot de eindjingle, een nieuw nummer of `ads.blockSec` (270 s).
+- **Einde van een nummer**: ziet de titelstream de titel verdwijnen, dan stopt "muziek" ~1 s na de
+  wissel in plaats van ~15-20 s later (`sure` in `songsOf()`, `icy.tailSec`). Zonder titelstream: ruime marge zoals eerst.
+- **Begin van een nummer**: het geluid gaat ~20 s te vroeg hard, behalve als er herkende reclame loopt: dan pas
+  ~8 s vooraf (`icy.leadSec`). Een nummer begint 2-16 s na `startdatetime` (live-kant).
+- **Live getest** om 23:00 in Chromium, v12 en v13 naast elkaar: v12 hard van 22:59:07 tot het nummer; v13 zacht
+  om 22:58:12, nieuws hard 23:00:36, zacht 23:02:55, hard 23:04:44 (app-tijd = live + 22 s).
+- **Blijft hoorbaar**: de sponsormelding ("mede mogelijk gemaakt door...", ~9 s) door het eind van het nummer heen,
+  en de startjingle zelf. **Leren** van reclames werkt alleen als er tussengeluiden zijn.
+
 ## Automatische reclameherkenning (v6, bijgesteld in v7)
+**Let op**: het tussengeluid kwam op 25-12 op Radio 2 niet voor en blokken hebben nu wél een startjingle; zie hierboven.
 Gemeten op 18-12-2026, vier STER-blokken: 10:58:53-11:01:26, 11:04:37-11:07:48, 11:55:00-11:58:43 en
 12:01:23-12:05:38 (tijden aan de live-kant van de stream). Om 10:30-11:55 en 11:08-11:54 geen reclame.
 Vingerafdrukken gemaakt van de 11:00-blokken, daarna getest op de 12:00-blokken (nooit eerder gehoord):

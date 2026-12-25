@@ -70,9 +70,10 @@ const DJ = "DJ en tussendoor/Zachter", ADS = "Reclame/Zachter", NEWS = "Nieuws/N
   await Promise.all([
     scenario(browser, "25-12 22:00: reclame, nieuws, reclame, nummer", "21:56:00", [
       ["21:57:00", null, MUSIC],
-      ["21:58:30", null, DJ],
-      ["21:59:00", null, DJ],            // reclame, ging tot v12 hard door het vaste nieuwsvenster
-      ["21:59:50", null, DJ],
+      ["21:57:50", "start", ADS],        // startjingle vlak na het nummer: meteen zacht
+      ["21:58:30", null, ADS],
+      ["21:59:00", null, ADS],           // reclame, ging tot v12 hard door het vaste nieuwsvenster
+      ["21:59:50", null, ADS],
       ["22:00:07", "end", NEWS],
       ["22:01:50", null, NEWS],
       ["22:02:08", "start", ADS],        // idem
@@ -95,6 +96,17 @@ const DJ = "DJ en tussendoor/Zachter", ADS = "Reclame/Zachter", NEWS = "Nieuws/N
       ["21:59:30", null, DJ],
       ["22:01:00", null, NEWS],
       ["22:03:00", null, NEWS],
+    ]),
+    scenario(browser, "geen reclame voor het nieuws, wel erna", "21:56:00", [
+      ["21:59:30", null, DJ],
+      ["22:00:25", null, NEWS],
+      ["22:01:30", "start", ADS],
+      ["22:02:45", "end", DJ],
+      ["22:03:00", null, DJ],
+    ]),
+    scenario(browser, "pas tijdens het blok voor het nieuws gestart", "21:59:20", [
+      ["21:59:40", null, DJ],
+      ["22:00:07", "end", NEWS],
     ]),
     scenario(browser, "pas tijdens het nieuws gestart: nieuws hoorbaar", "22:00:30", [
       ["22:00:40", null, NEWS],

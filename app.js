@@ -591,21 +591,24 @@
     const heard = Date.now() - stallMs();
     const m = cfg.songMarginSec * 1000;
     const songs = cfg.icy ? icySongs() : [];
-    const tail = cfg.bufferLagSec * 1000 + startupMs + cfg.icy.tailSec * 1000;
+    const { tailSec = 1, leadSec = 8, lagMaxSec = 30 } = cfg.icy || {};
+    const tail = (cfg.bufferLagSec + tailSec) * 1000 + startupMs;
     const trackEnd = (t) => {
+      // Startjingle van een reclameblok gehoord na de eindtijd: het nummer is echt voorbij.
+      if (marks.some((x) => x.role === "start" && x.at >= t.end && x.at < t.end + 20000)) return t.end;
       const wide = t.end + cfg.streamDelayMaxSec * 1000 + m;
       const s = icyLive() && songs.find((s) => s.sure && s.start < t.end && Math.abs(s.end - t.end) < 20000);
       return s ? Math.min(wide, Math.max(t.end, s.end) + tail) : wide;
     };
     const inAds = Date.now() < autoAdUntil;
-    const soon = (cfg.bufferLagSec - cfg.icy.leadSec) * 1000;
+    const soon = (cfg.bufferLagSec - leadSec) * 1000;
     const trackStart = (t) => t.start + (inAds ? cfg.trackLiveLagSec * 1000 + soon : cfg.streamDelayMinSec * 1000 - m);
     const t = tracks.find((t) => heard >= trackStart(t) && heard <= trackEnd(t));
     if (t) return { kind: "music", title: t.title, artist: t.artist, nr: t.nr, key: songKey(t.artist, t.title), src: "tracklijst" };
     // Volgens de stream zelf: vanaf het moment dat de titel wisselt (dat hoor je pas ~22 s
     // later) tot het eind plus de buffer.
     const s = songs.find((s) =>
-      heard >= s.start + (inAds ? soon : -m) && heard <= s.end + (s.sure && icyLive() ? tail : cfg.icy.lagMaxSec * 1000 + m));
+      heard >= s.start + (inAds ? soon : -m) && heard <= s.end + (s.sure && icyLive() ? tail : lagMaxSec * 1000 + m));
     if (s) return { kind: "music", title: s.title, artist: s.artist, key: songKey(s.artist, s.title), src: "stream" };
     return { kind: "dj", title: "", artist: "" };
   }
@@ -641,7 +644,9 @@
     const n = cfg.news;
     const from = base - n.blockBeforeSec * 1000;
     const seen = marks.filter((m) => m.at >= from);
-    const end = seen.find((m) => m.role === "end" && m.at < base + n.endBeforeSec * 1000);
+    // Een eindjingle hoort bij het blok vóór het nieuws, tenzij dat blok pas na het hele uur begon.
+    const late = seen.find((m) => m.role === "start" && m.at > base + n.fallbackSec * 1000);
+    const end = seen.find((m) => m.role === "end" && m.at < base + n.endBeforeSec * 1000 && !(late && late.at < m.at));
     if (end) return tLive < end.at + n.maxSec * 1000 && !seen.some((m) => m.role === "start" && m.at > end.at);
     if (seen.some((m) => m.role === "start")) return false;
     const listening = webAudioOk && (detectorState === "actief" || detectorState === "laden") &&

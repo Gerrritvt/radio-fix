@@ -27,8 +27,9 @@ window.RADIO_CONFIG = {
   // van (begin + min) tot (eind + max): liever te lang hard dan iets missen.
   streamDelayMinSec: 4,
   streamDelayMaxSec: 32,
-  // Zoveel seconden na startdatetime begint een nummer minstens aan de live-kant (gemeten 8 tot 16 s).
-  trackLiveLagSec: 8,
+  // Zoveel seconden na startdatetime begint een nummer minstens aan de live-kant (gemeten 25-12: 2 tot
+  // 16 s). Voorzichtig op 0. Alleen gebruikt tijdens herkende reclame.
+  trackLiveLagSec: 0,
   // Extra marge rond begin/eind van een nummer.
   songMarginSec: 4,
 
@@ -44,6 +45,9 @@ window.RADIO_CONFIG = {
   //     (om 17:00 eerst STER tot 17:02:30, aankondiging DJ, weer aan het eind 17:04:34-17:04:46)
   //   verkeer 17:05:46-17:06:18 (na het nieuws), 16:31:40-16:32:23 (halfuur)
   //   weer door de DJ 16:31:03-16:31:19 (halfuur)
+  //   25-12 (Top 2000): reclame 21:5x-22:00:07, nieuws+weer 22:00:16-22:02:00, reclame 22:02:05-22:04:37;
+  //     reclame 22:57:48-23:00:14, nieuws 23:00:14-23:02:30, reclame 23:02:31-23:04:22
+  // Het nieuwsvenster is dus ruim en bevat ook reclame; news (hieronder) bepaalt wat echt nieuws is.
   // slot (alleen nieuws): het hele uur waar het bulletin bij hoort.
   schedule: [
     { kind: "news",    from: -75,  to: 290, slot: 0 },
@@ -66,7 +70,7 @@ window.RADIO_CONFIG = {
 
   // Wanneer binnen het nieuwsvenster (schedule) is het echt nieuws? Zie newsNow() in app.js.
   // Seconden t.o.v. het hele uur (live-kant), behalve maxSec (vanaf de eindjingle).
-  news: { blockBeforeSec: 300, endBeforeSec: 170, maxSec: 200, listenFromSec: 0, fallbackSec: 45 },
+  news: { blockBeforeSec: 300, endBeforeSec: 170, maxSec: 200, listenFromSec: 0, fallbackSec: 20 },
 
   // Top 2000 (top2000.js): info per nummer en de eigen lijst. Heeft geen invloed op het geluid.
   // from/to: de uitzending, met wat marge. doneAfterMin: zoveel minuten na de geplande tijd geldt
