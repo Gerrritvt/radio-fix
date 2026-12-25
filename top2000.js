@@ -1,8 +1,8 @@
 // Top 2000: info over het nummer dat je nu hoort, en je eigen lijst met statistieken (v11).
 // Staat helemaal los van het geluid: dit bestand luistert alleen naar het bericht "radiofix:now"
 // uit app.js en stuurt niets terug. Gaat hier iets mis, dan speelt de radio gewoon door.
-// De eigen lijst komt binnen via een persoonlijke link (#mijntop=...) of door de mail van NPO in de
-// app te plakken (v12), en staat alleen in localStorage op de telefoon. Zet nooit iemands lijst in deze (openbare) repo.
+// De eigen lijst staat vast in config.js (top2000.mine). Een andere lijst kan via een persoonlijke
+// link (#mijntop=...) of door de mail van NPO te plakken; die staat dan alleen in localStorage.
 (() => {
   "use strict";
   const cfg = window.RADIO_CONFIG.top2000;
@@ -27,7 +27,10 @@
   // ---------- eigen lijst ----------
   // Link: #mijntop=3-8-9&gemist=Artiest~Titel|Artiest~Titel (posities in de lijst van dit jaar).
   let mine = read(LS_MINE);
-  if (!mine || mine.edition !== cfg.edition || !Array.isArray(mine.pos)) mine = null;
+  if (mine && mine.edition !== cfg.edition) mine = null;
+  // Niets bewaard: de vaste lijst. Zelf gewist (none): leeg laten, zodat je een andere kunt plakken.
+  if (!mine && cfg.mine) mine = { edition: cfg.edition, pos: [...cfg.mine.pos].sort((a, b) => b - a), missed: cfg.mine.missed || [] };
+  if (!mine || mine.none || !Array.isArray(mine.pos)) mine = null;
   const cleanPos = (list) => [...new Set(list.map(Number).filter((n) => Number.isInteger(n) && n >= 1 && n <= 2000))];
   function parseLink(hash) {
     const p = new URLSearchParams(hash);
@@ -448,7 +451,7 @@
       return;
     }
     mine = null; listKey = ""; shownKey = "-";
-    try { localStorage.removeItem(LS_MINE); } catch { /* niets */ }
+    write(LS_MINE, { edition: cfg.edition, none: true });
     $("mineNote").hidden = true;
     renderAll();
   });

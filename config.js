@@ -69,6 +69,19 @@ window.RADIO_CONFIG = {
     to: Date.parse("2027-01-01T01:00:00+01:00"),
     refreshHours: 6,
     doneAfterMin: 12,
+    // De lijst die standaard in "Jouw Top 2000" staat (op verzoek van de gebruiker vast in de app).
+    // pos = posities in deze editie, missed = nummers die de lijst niet haalden.
+    mine: {
+      pos: [1898, 1749, 1144, 997, 902, 708, 676, 619, 613, 519, 489, 235, 223, 186, 161, 135, 94, 92, 69, 67, 58, 47, 44, 22, 19, 17, 9, 8, 3],
+      missed: [
+        { artist: "Coldplay", title: "Coloratura" },
+        { artist: "Monolink, Artbat", title: "Return to Oz (Artbat Remix)" },
+        { artist: "Pink Floyd", title: "Have A Cigar" },
+        { artist: "Rod Stewart", title: "Forever Young" },
+        { artist: "Tame Impala", title: "Cause I'm A Man" },
+        { artist: "The Teskey Brothers", title: "Rain" },
+      ],
+    },
   },
 
   // Zelfde nummer als ?v= in index.html: voor de bestanden van de AudioWorklet.

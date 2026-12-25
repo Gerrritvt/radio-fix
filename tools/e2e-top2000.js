@@ -46,6 +46,16 @@ function check(name, got, want) {
       set(v) { real.set.call(this, v); },
     });
   });
+  // Eerst: de vaste lijst uit config.js staat er vanzelf.
+  const first = await context.newPage();
+  await first.clock.install({ time: at("11:59:00") });
+  await first.goto("http://localhost:8123/");
+  await first.waitForTimeout(300); await first.clock.runFor(1500);
+  check("vaste lijst staat er vanzelf", String(await first.evaluate(() => document.getElementById("mineSetup").hidden && !document.getElementById("mineBody").hidden)), "true");
+  await first.close();
+  // De rest van de test gebruikt een eigen voorbeeldlijst: begin alsof de vaste lijst gewist is.
+  await context.addInitScript(() => { if (!localStorage.getItem("radiofix.mijntop")) localStorage.setItem("radiofix.mijntop", JSON.stringify({ edition: "2026-12-25", none: true })); });
+
   const page = await context.newPage();
   page.on("pageerror", (e) => { fails++; console.log("pageerror:", e.message); });
   const text = (id) => page.evaluate((i) => { const e = document.getElementById(i); return e.checkVisibility() ? e.innerText.replace(/\s+/g, " ").trim() : "(verborgen)"; }, id);
@@ -118,6 +128,8 @@ function check(name, got, want) {
   await page.evaluate(() => { document.getElementById("statsFold").open = true; });
   await page.click("#mineForget"); await page.click("#mineForget");
   check("wissen", await text("mine"), /nog niet op deze telefoon/);
+  await page.reload(); await page.clock.runFor(1500);
+  check("gewist blijft gewist", await text("mine"), /nog niet op deze telefoon/);
 
   console.log(fails ? `\n${fails} FOUT(EN)` : "\nAlles goed");
   await browser.close();
