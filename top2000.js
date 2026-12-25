@@ -1,8 +1,8 @@
 // Top 2000: info over het nummer dat je nu hoort, en je eigen lijst met statistieken (v11).
 // Staat helemaal los van het geluid: dit bestand luistert alleen naar het bericht "radiofix:now"
 // uit app.js en stuurt niets terug. Gaat hier iets mis, dan speelt de radio gewoon door.
-// De eigen lijst komt binnen via een persoonlijke link (#mijntop=...) en staat alleen in
-// localStorage op de telefoon. Zet nooit iemands lijst in deze (openbare) repo.
+// De eigen lijst komt binnen via een persoonlijke link (#mijntop=...) of door de mail van NPO in de
+// app te plakken (v12), en staat alleen in localStorage op de telefoon. Zet nooit iemands lijst in deze (openbare) repo.
 (() => {
   "use strict";
   const cfg = window.RADIO_CONFIG.top2000;
@@ -28,19 +28,52 @@
   // Link: #mijntop=3-8-9&gemist=Artiest~Titel|Artiest~Titel (posities in de lijst van dit jaar).
   let mine = read(LS_MINE);
   if (!mine || mine.edition !== cfg.edition || !Array.isArray(mine.pos)) mine = null;
-  function importFromLink() {
-    const p = new URLSearchParams(location.hash.slice(1));
-    if (!p.has("mijntop")) return false;
-    const pos = [...new Set(p.get("mijntop").split("-").map(Number).filter((n) => Number.isInteger(n) && n >= 1 && n <= 2000))];
-    history.replaceState(null, "", location.pathname + location.search);
-    if (!pos.length) return false;
-    const missed = (p.get("gemist") || "").split("|").filter(Boolean).slice(0, 50).map((s) => { const [artist, title] = s.split("~"); return { artist, title: title || "" }; });
+  const cleanPos = (list) => [...new Set(list.map(Number).filter((n) => Number.isInteger(n) && n >= 1 && n <= 2000))];
+  function parseLink(hash) {
+    const p = new URLSearchParams(hash);
+    return { pos: cleanPos((p.get("mijntop") || "").split("-").filter(Boolean)),
+      missed: (p.get("gemist") || "").split("|").filter(Boolean).slice(0, 50).map((s) => { const [artist, title] = s.split("~"); return { artist, title: title || "" }; }) };
+  }
+  // Geplakt: de persoonlijke link, de mail van NPO ("Nummer 1898"), of alleen nummers ("3, 8, 9").
+  function parsePasted(text) {
+    const at = text.indexOf("mijntop=");
+    if (at >= 0) return parseLink(text.slice(at).split(/\s/)[0]);
+    if (/^[\d\s,;.-]+$/.test(text)) return { pos: cleanPos(text.match(/\d+/g) || []), missed: [] };
+    const pos = cleanPos([...text.matchAll(/\bnummer\s+(\d{1,4})\b/gi)].map((m) => m[1]));
+    // De nummers die het niet haalden: steeds een regel artiest en een regel titel.
+    const part = /niet gered:?([^]*?)(?:De uitzending van|$)/i.exec(text);
+    const lines = part ? part[1].split("\n").map((l) => l.trim()).filter(Boolean) : [];
+    const missed = [];
+    if (lines.length % 2 === 0 && lines.length <= 100) for (let i = 0; i < lines.length; i += 2) missed.push({ artist: lines[i], title: lines[i + 1] });
+    return { pos, missed };
+  }
+  function saveMine({ pos, missed }) {
     mine = { edition: cfg.edition, pos: pos.sort((a, b) => b - a), missed };
     const ok = write(LS_MINE, mine);
-    $("mineNote").textContent = ok ? `Je lijst staat nu op deze telefoon (${pos.length} nummers).` : "Bewaren lukte niet: je lijst verdwijnt als je de app sluit.";
+    $("mineNote").textContent = ok ? `Je lijst staat nu op deze telefoon (${pos.length} ${pos.length === 1 ? "nummer" : "nummers"}).` : "Bewaren lukte niet: je lijst verdwijnt als je de app sluit.";
     $("mineNote").hidden = false;
+  }
+  function importFromLink() {
+    if (!location.hash.includes("mijntop=")) return false;
+    const got = parseLink(location.hash.slice(1));
+    history.replaceState(null, "", location.pathname + location.search);
+    if (!got.pos.length) return false;
+    saveMine(got);
     return true;
   }
+  $("mineSave").addEventListener("click", () => {
+    const got = parsePasted($("minePaste").value.trim());
+    if (!got.pos.length) {
+      $("mineNote").textContent = "Hier staan geen nummers uit de Top 2000 in. Plak de hele mail van NPO, of je persoonlijke link.";
+      $("mineNote").hidden = false;
+      return;
+    }
+    saveMine(got);
+    $("minePaste").value = "";
+    listKey = ""; shownKey = "-";
+    renderAll();
+    loadChart();
+  });
 
   // ---------- de lijst van NPO ----------
   let songs = [], byPos = new Map(), byKey = new Map();
@@ -156,56 +189,95 @@
   }
   const trendText = (s) => !s.prev ? "Vorig jaar niet in de lijst" : s.prev === s.pos ? `Vorig jaar ook op ${s.prev}` : `Vorig jaar op ${s.prev}`;
 
-  // Lijn met de positie per jaar: 1 bovenaan, geen lijn door jaren buiten de lijst.
+  // Lijn met de positie per jaar: 1 bovenaan, geen lijn door jaren buiten de lijst. De as loopt
+  // standaard van 1 tot 2000 (zo zie je meteen hoe hoog een nummer staat); met "Inzoomen" kies je
+  // zelf een gebied, nooit buiten 1-2000.
   const svg = (tag, attrs) => { const e = document.createElementNS("http://www.w3.org/2000/svg", tag); for (const k in attrs) e.setAttribute(k, attrs[k]); return e; };
+  const LAST = 2000, MIN_SPAN = 10;
+  let chartId = 0;
   function chart(points) {
     const inList = points.filter((p) => p[1]);
-    const W = 320, H = 132, L = 34, R = 12, T = 12, B = 22;
+    const W = 320, H = 170, L = 34, R = 12, T = 12, B = 22;
     const y0 = points[0][0], y1 = points[points.length - 1][0];
-    let lo = Math.min(...inList.map((p) => p[1])), hi = Math.max(...inList.map((p) => p[1]));
-    const pad = Math.max(2, Math.round((hi - lo) * 0.08));
-    lo = Math.max(1, lo - pad); hi = hi + pad;
-    const x = (y) => L + ((y - y0) / (y1 - y0 || 1)) * (W - L - R);
-    const y = (p) => T + ((p - lo) / (hi - lo || 1)) * (H - T - B);
-    const s = svg("svg", { viewBox: `0 0 ${W} ${H}`, class: "hist", role: "img" });
     const best = inList.reduce((a, b) => (b[1] < a[1] ? b : a)), last = inList[inList.length - 1];
+    const x = (yr) => L + ((yr - y0) / (y1 - y0 || 1)) * (W - L - R);
+    const s = svg("svg", { viewBox: `0 0 ${W} ${H}`, class: "hist", role: "img" });
     s.setAttribute("aria-label", `Positie per jaar. Beste: ${best[1]} in ${best[0]}. Laatste: ${last[1]} in ${last[0]}.`);
-    for (const p of [lo, hi]) {
-      s.append(svg("line", { x1: L, x2: W - R, y1: y(p), y2: y(p), class: "grid" }));
-      const t = svg("text", { x: L - 6, y: y(p) + 3.5, "text-anchor": "end" }); t.textContent = p; s.append(t);
-    }
-    for (const [yr, anchor] of [[y0, "start"], [y1, "end"]]) {
-      const t = svg("text", { x: x(yr), y: H - 6, "text-anchor": anchor }); t.textContent = yr; s.append(t);
-    }
-    let d = "", pen = false;
-    points.forEach(([yr, p], i) => {
-      if (!p) { pen = false; return; }
-      d += `${pen ? "L" : "M"}${x(yr).toFixed(1)} ${y(p).toFixed(1)}`;
-      pen = true;
-      const alone = !(points[i - 1] && points[i - 1][1]) && !(points[i + 1] && points[i + 1][1]);
-      if (alone) s.append(svg("circle", { cx: x(yr), cy: y(p), r: 2.5, class: "dot" }));
-    });
-    s.append(svg("path", { d, class: "line" }));
-    const cursor = svg("line", { y1: T, y2: H - B, class: "cursor" }), dot = svg("circle", { r: 4.5, class: "dot ring" });
-    s.append(cursor, dot);
     const out = el("p", "hist-read");
-    const show = ([yr, p], extra) => {
-      cursor.setAttribute("x1", x(yr)); cursor.setAttribute("x2", x(yr));
-      dot.style.display = p ? "" : "none";
-      if (p) { dot.setAttribute("cx", x(yr)); dot.setAttribute("cy", y(p)); }
-      out.textContent = `${yr}: ${p ? "nummer " + p : "niet in de lijst"}${extra || ""}`;
-    };
-    show(last, best[0] === last[0] ? " (beste jaar)" : ` · beste: ${best[1]} in ${best[0]}`);
+    let lo = 1, hi = LAST, sel = last, note = best[0] === last[0] ? " (beste jaar)" : ` · beste: ${best[1]} in ${best[0]}`;
+
+    function draw() {
+      const y = (p) => T + ((p - lo) / (hi - lo)) * (H - T - B);
+      const clip = "hist-" + ++chartId;
+      const cp = svg("clipPath", { id: clip });
+      cp.append(svg("rect", { x: L - 6, y: T - 6, width: W - L - R + 12, height: H - T - B + 12 }));
+      s.replaceChildren(cp);
+      const ticks = lo === 1 && hi === LAST ? [1, 500, 1000, 1500, 2000] : [lo, Math.round((lo + hi) / 2), hi];
+      for (const p of ticks) {
+        s.append(svg("line", { x1: L, x2: W - R, y1: y(p), y2: y(p), class: "grid" }));
+        const t = svg("text", { x: L - 6, y: y(p) + 3.5, "text-anchor": "end" }); t.textContent = p; s.append(t);
+      }
+      for (const [yr, anchor] of [[y0, "start"], [y1, "end"]]) {
+        const t = svg("text", { x: x(yr), y: H - 6, "text-anchor": anchor }); t.textContent = yr; s.append(t);
+      }
+      const g = svg("g", { "clip-path": `url(#${clip})` });
+      let d = "", pen = false;
+      points.forEach(([yr, p], i) => {
+        if (!p) { pen = false; return; }
+        d += `${pen ? "L" : "M"}${x(yr).toFixed(1)} ${y(p).toFixed(1)}`;
+        pen = true;
+        const alone = !(points[i - 1] && points[i - 1][1]) && !(points[i + 1] && points[i + 1][1]);
+        if (alone) g.append(svg("circle", { cx: x(yr), cy: y(p), r: 2.5, class: "dot" }));
+      });
+      g.append(svg("path", { d, class: "line" }));
+      s.append(svg("line", { x1: x(sel[0]), x2: x(sel[0]), y1: T, y2: H - B, class: "cursor" }), g);
+      if (sel[1]) g.append(svg("circle", { cx: x(sel[0]), cy: y(sel[1]), r: 4.5, class: "dot ring" }));
+      out.textContent = `${sel[0]}: ${sel[1] ? "nummer " + sel[1] : "niet in de lijst"}${note}`;
+    }
     const move = (e) => {
       const r = s.getBoundingClientRect();
       const yr = y0 + (((e.clientX - r.left) / r.width) * W - L) / (W - L - R) * (y1 - y0);
-      show(points.reduce((a, b) => (Math.abs(b[0] - yr) < Math.abs(a[0] - yr) ? b : a)));
+      const p = points.reduce((a, b) => (Math.abs(b[0] - yr) < Math.abs(a[0] - yr) ? b : a));
+      if (p === sel && !note) return;
+      sel = p; note = "";
+      draw();
     };
     s.addEventListener("pointerdown", move);
     s.addEventListener("pointermove", move);
+
+    // Inzoomen: begint passend om dit nummer, daarna zelf bij te stellen met twee schuiven.
+    const slider = (label) => {
+      const i = el("input"); i.type = "range"; i.min = 1; i.max = LAST; i.step = 1;
+      const v = el("b");
+      return { i, v, row: el("label", "zoom-row", el("span", "", label, " ", v), i) };
+    };
+    const from = slider("Van nummer"), to = slider("Tot nummer");
+    const sync = () => { from.i.value = lo; to.i.value = hi; from.v.textContent = lo; to.v.textContent = hi; draw(); };
+    from.i.addEventListener("input", () => { lo = Math.min(Number(from.i.value), LAST - MIN_SPAN); hi = Math.max(hi, lo + MIN_SPAN); sync(); });
+    to.i.addEventListener("input", () => { hi = Math.max(Number(to.i.value), 1 + MIN_SPAN); lo = Math.min(lo, hi - MIN_SPAN); sync(); });
+    const zoomBox = el("div", "zoom", from.row, to.row);
+    zoomBox.hidden = true;
+    const btn = el("button", "pill small", "Inzoomen");
+    btn.type = "button";
+    btn.setAttribute("aria-expanded", "false");
+    btn.addEventListener("click", () => {
+      const on = zoomBox.hidden;
+      zoomBox.hidden = !on;
+      btn.textContent = on ? "Hele lijst (1 tot 2000)" : "Inzoomen";
+      btn.setAttribute("aria-expanded", String(on));
+      lo = 1; hi = LAST;
+      if (on) {
+        const a = Math.min(...inList.map((p) => p[1])), b = Math.max(...inList.map((p) => p[1]));
+        const pad = Math.max(MIN_SPAN / 2, Math.round((b - a) * 0.08));
+        lo = Math.max(1, Math.min(a - pad, LAST - MIN_SPAN)); hi = Math.min(LAST, Math.max(b + pad, lo + MIN_SPAN));
+      }
+      sync();
+    });
+    sync();
+
     const years = el("details", "years", el("summary", "", "Alle jaren"),
       el("p", "", inList.map(([yr, p]) => `${yr}: ${p}`).join(" · ")));
-    return el("div", "hist-wrap", el("p", "hist-head", "Door de jaren heen"), s, out, years);
+    return el("div", "hist-wrap", el("p", "hist-head", "Door de jaren heen"), s, out, btn, zoomBox, years);
   }
 
   // Verhaal, grafiek en link. De grafiek wordt pas opgehaald als je dit openklapt.
@@ -279,7 +351,8 @@
   let listKey = "";
   function renderMine() {
     const list = mine ? mine.pos.map((p) => byPos.get(p)).filter(Boolean) : [];
-    $("mine").hidden = !mine;
+    $("mineSetup").hidden = !!mine;
+    $("mineBody").hidden = !mine;
     if (!mine) return;
     if (!list.length) { $("nextUp").replaceChildren(el("p", "muted", "De Top 2000 wordt opgehaald…")); return; }
     const playing = now.playing && now.kind === "music" && isMine(current) ? current : null;

@@ -9,7 +9,7 @@
   <title>Radio Fix</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="style.css?v=11">
+  <link rel="stylesheet" href="style.css?v=12">
 </head>
 <body>
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -69,9 +69,17 @@
       <div id="aboutBody" class="about-body"></div>
     </details>
 
-    <section class="card mine" id="mine" hidden>
+    <section class="card mine" id="mine">
       <h2>Jouw Top 2000</h2>
       <p id="mineNote" class="mine-note" hidden></p>
+      <div id="mineSetup">
+        <p class="mine-text">Je lijst staat nog niet op deze telefoon. Zet hem erin, dan zie je hier wanneer jouw volgende nummer komt.</p>
+        <label class="mine-text" for="minePaste">Open de mail van NPO Radio 2 met jouw favorieten, kopieer alles en plak het hier. Een persoonlijke link kan ook.</label>
+        <textarea id="minePaste" rows="3" placeholder="Hier plakken" autocomplete="off" spellcheck="false"></textarea>
+        <button id="mineSave" class="pill strong">Lijst opslaan</button>
+        <p class="mine-small">Blijft alleen op deze telefoon.</p>
+      </div>
+      <div id="mineBody" hidden>
       <div id="nextUp" class="next"></div>
       <details class="sub">
         <summary><span>Jouw nummers</span><small id="mineCount"></small></summary>
@@ -82,6 +90,7 @@
         <div id="mineStats"></div>
         <button id="mineForget" class="pill small">Mijn lijst wissen</button>
       </details>
+      </div>
     </section>
 
     <section class="card summary">
@@ -196,10 +205,10 @@
   </main>
 
   <audio id="audio" preload="none"></audio>
-  <script src="config.js?v=11"></script>
-  <script src="jingles.js?v=11"></script>
-  <script src="verhalen.js?v=11"></script>
-  <script src="top2000.js?v=11"></script>
-  <script src="app.js?v=11"></script>
+  <script src="config.js?v=12"></script>
+  <script src="jingles.js?v=12"></script>
+  <script src="verhalen.js?v=12"></script>
+  <script src="top2000.js?v=12"></script>
+  <script src="app.js?v=12"></script>
 </body>
 </html>

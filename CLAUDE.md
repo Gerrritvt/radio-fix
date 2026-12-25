@@ -23,7 +23,7 @@ geef stappen voor mobiel (Chrome op Android, GitHub in de mobiele browser).
   het versienummer `?v=N` in `index.html` (6 plekken), `assetVersion` in `config.js`
   (voor de worklet-bestanden) **en** in `sw.js` (de `FILES`-lijst plus de `CACHE`-naam).
   GitHub Pages cachet 10 minuten. Zonder dit nummer laadde de telefoon de nieuwe HTML met
-  een oud script, en dan werkte niets meer. Huidige versie: **v11**.
+  een oud script, en dan werkte niets meer. Huidige versie: **v12**.
 - **Pushen vanuit Claude Code cloud**: alleen naar de eigen `claude/...`-werkbranch. Een push naar
   `main` of een andere branch wordt door de omgeving geweigerd (403). Live zetten gaat dus via
   een pull request die de gebruiker op de telefoon merget (GitHub in de mobiele browser).
@@ -228,7 +228,8 @@ Overige onderdelen:
 
 ## Top 2000 (v11, gemeten op 25-12-2026)
 - **Eigen lijst = privé, repo = openbaar.** De lijst komt binnen via een persoonlijke link
-  `#mijntop=3-8-9&gemist=Artiest~Titel|...` (posities in de editie van dit jaar) en staat alleen in
+  `#mijntop=3-8-9&gemist=Artiest~Titel|...` (posities in de editie van dit jaar), of door de mail van NPO in de app te plakken (v12:
+  op 25-12 kwam de lijst via de link niet in de app op het startscherm terecht), en staat alleen in
   `localStorage` `radiofix.mijntop`. Nooit in de repo, tests, commits of PR-teksten zetten.
 - **Titel met positie**: `/api/tracks` geeft nu `"#1847: Dancing In The Street"`; de ICY-titel niet. `app.js`
   haalt de positie eraf (`nr`), anders gold hetzelfde nummer als "nieuw" en ging reclame te vroeg hard.
@@ -239,6 +240,7 @@ Overige onderdelen:
 - **Posities per jaar**: `/api/statistics/search/track/<titel>` of `search/tracks/<artiest>` -> `id`, dan
   `/api/statistics/positions/track/<id>` (ook `release_year`). Namen verschillen soms, dus soepel zoeken en
   controleren dat de positie van dit jaar klopt (52 van 52 willekeurige nummers gevonden).
+- **Grafiek**: as altijd 1 tot 2000 (wens van de gebruiker); inzoomen naar een gebied kan, nooit buiten 1-2000.
 - De verhalen van NPO staan alleen in de HTML van de `detailUrl`, zonder CORS: de app linkt ernaar.
 - **Volgend jaar**: `top2000` in `config.js` aanpassen (`edition`, `chartUrl`, `from`, `to`).
 
