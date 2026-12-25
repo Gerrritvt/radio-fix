@@ -19,11 +19,11 @@ geef stappen voor mobiel (Chrome op Android, GitHub in de mobiele browser).
 - App: https://gerrritvt.github.io/radio-fix/ (GitHub Pages, branch `main`, root).
 - Pushen naar `main` = deployen (duurt ongeveer 1 minuut). Deploy-status:
   `gh api repos/Gerrritvt/radio-fix/actions/runs --jq '.workflow_runs[0]'`
-- **Na elke wijziging aan app.js, config.js, style.css, jingles.js of detector-*.js:** verhoog
-  het versienummer `?v=N` in `index.html` (4 plekken), `assetVersion` in `config.js`
+- **Na elke wijziging aan app.js, config.js, style.css, jingles.js, verhalen.js, top2000.js of detector-*.js:** verhoog
+  het versienummer `?v=N` in `index.html` (6 plekken), `assetVersion` in `config.js`
   (voor de worklet-bestanden) **en** in `sw.js` (de `FILES`-lijst plus de `CACHE`-naam).
   GitHub Pages cachet 10 minuten. Zonder dit nummer laadde de telefoon de nieuwe HTML met
-  een oud script, en dan werkte niets meer. Huidige versie: **v10**.
+  een oud script, en dan werkte niets meer. Huidige versie: **v11**.
 - **Pushen vanuit Claude Code cloud**: alleen naar de eigen `claude/...`-werkbranch. Een push naar
   `main` of een andere branch wordt door de omgeving geweigerd (403). Live zetten gaat dus via
   een pull request die de gebruiker op de telefoon merget (GitHub in de mobiele browser).
@@ -63,6 +63,13 @@ geef stappen voor mobiel (Chrome op Android, GitHub in de mobiele browser).
   app afspelen alsof het live is, met de tracklijst zoals die toen was), `features.js`, en
   `analyse/` (opnemen, uitschrijven met Whisper, herhalingen zoeken, vingerafdrukken maken; zie
   `tools/analyse/LEESMIJ.md`).
+- `top2000.js` (v11): info over het nummer dat speelt (hoes, positie, stijger/daler, verhaal, verloop
+  sinds 1999) en "Jouw Top 2000" (aftellen, lijst, statistieken). **Los van het geluid**: luistert alleen
+  naar het event `radiofix:now` dat `update()` in `app.js` verstuurt, en stuurt niets terug. De
+  gebruiker wil dat de hoofdfunctie (hard/zacht) hierdoor niet verandert. Zie "Top 2000" hieronder.
+- `verhalen.js` (v11): korte, zelfgeschreven verhalen `[artiest, titel, jaar, verhaal]`. Geen teksten van NPO
+  overnemen. Algemene verzameling: niet melden welke nummers van de gebruiker zijn.
+- `tools/e2e-top2000.js` (v11, nepklok): moet "Alles goed" geven.
 - `sw.js`: service worker. Network-first met `cache: "no-cache"`; de stream en de NPO-API
   worden nooit gecachet.
 - `manifest.webmanifest` en `icons/`: maken de app installeerbaar ("Toevoegen aan startscherm").
@@ -219,6 +226,22 @@ Overige onderdelen:
   - **Geen herhalend geluidje** gevonden aan het begin van nieuws, weer of verkeer
     (`herhalingen.py` rond 16:31:30, 17:02:50, 17:04:34 en 17:05:46).
 
+## Top 2000 (v11, gemeten op 25-12-2026)
+- **Eigen lijst = privé, repo = openbaar.** De lijst komt binnen via een persoonlijke link
+  `#mijntop=3-8-9&gemist=Artiest~Titel|...` (posities in de editie van dit jaar) en staat alleen in
+  `localStorage` `radiofix.mijntop`. Nooit in de repo, tests, commits of PR-teksten zetten.
+- **Titel met positie**: `/api/tracks` geeft nu `"#1847: Dancing In The Street"`; de ICY-titel niet. `app.js`
+  haalt de positie eraf (`nr`), anders gold hetzelfde nummer als "nieuw" en ging reclame te vroeg hard.
+- **Lijst**: `https://www.nporadio2.nl/api/charts/npo-radio-2-top-2000-van-2026-12-25` (1,6 MB, CORS OK): positie,
+  vorig jaar (0 = stond er niet in), `broadcastUnixTime`, hoes, `detailUrl` (ontbreekt bij 166), `historyUrl`.
+  47 `id`'s zijn `null`: niet als sleutel gebruiken. Compact bewaard in `radiofix.top2000`, elke 6 uur opnieuw.
+  Geplande tijd week op 25-12 (46 nummers) hooguit ~2,5 min af van de echte.
+- **Posities per jaar**: `/api/statistics/search/track/<titel>` of `search/tracks/<artiest>` -> `id`, dan
+  `/api/statistics/positions/track/<id>` (ook `release_year`). Namen verschillen soms, dus soepel zoeken en
+  controleren dat de positie van dit jaar klopt (52 van 52 willekeurige nummers gevonden).
+- De verhalen van NPO staan alleen in de HTML van de `detailUrl`, zonder CORS: de app linkt ernaar.
+- **Volgend jaar**: `top2000` in `config.js` aanpassen (`edition`, `chartUrl`, `from`, `to`).
+
 ## Ontwikkelomgeving (Claude Code cloud)
 - De cloud-omgeving **`radio-fix`** staat `icecast.omroep.nl`, `www.nporadio2.nl` en
   `nporadio2.nl` toe. `gerrritvt.github.io` staat er **niet** in: test lokaal.
@@ -253,8 +276,6 @@ Overige onderdelen:
 - **Time-shift**: stream bufferen en een paar minuten achter live luisteren, zodat reclame echt
   overgeslagen kan worden zonder iets te missen. Vereist zelf fetchen en MediaSource; dan kan
   de ICY-titel uit dezelfde stream komen (scheelt de tweede stream).
-- **Top 2000-positie** tonen in de "Nu"-kaart. `miniplayer/info` heeft bij `radioTrackPlays` een veld
-  `cmsChartEditionPositions` (nu `null`); waarschijnlijk staat daar tijdens de Top 2000 de positie.
 - **Manifest-shortcuts** (lang drukken op het app-icoon). Risico: een shortcut herlaadt de
   pagina en stopt de audio. Onderzoek `launch_handler: {client_mode: "focus-existing"}` en
   `launchQueue` op Android.

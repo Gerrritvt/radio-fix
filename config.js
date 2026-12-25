@@ -59,6 +59,18 @@ window.RADIO_CONFIG = {
   // Een nieuw nummer zet het geluid altijd meteen weer aan.
   ads: { quietAfterSec: 32, maxSec: 360, learnThreshold: 0.75 },
 
+  // Top 2000 (top2000.js): info per nummer en de eigen lijst. Heeft geen invloed op het geluid.
+  // from/to: de uitzending, met wat marge. doneAfterMin: zoveel minuten na de geplande tijd geldt
+  // een nummer als geweest.
+  top2000: {
+    edition: "2026-12-25",
+    chartUrl: "https://www.nporadio2.nl/api/charts/npo-radio-2-top-2000-van-2026-12-25",
+    from: Date.parse("2026-12-24T23:00:00+01:00"),
+    to: Date.parse("2027-01-01T01:00:00+01:00"),
+    refreshHours: 6,
+    doneAfterMin: 12,
+  },
+
   // Zelfde nummer als ?v= in index.html: voor de bestanden van de AudioWorklet.
-  assetVersion: 10,
+  assetVersion: 11,
 };

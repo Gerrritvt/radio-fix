@@ -403,11 +403,15 @@
       // uur vergeten we het.
       for (const t of json.data || []) {
         if (!t.startdatetime || !t.enddatetime) continue;
+        // Tijdens de Top 2000 zet NPO de positie voor de titel: "#1847: Dancing In The Street". In de
+        // stream staat die er niet bij, dus eraf halen (anders lijkt hetzelfde nummer een nieuw nummer).
+        const [, nr, name] = /^(?:#(\d{1,4}):\s*)?([^]*)$/.exec(t.title || "");
         trackMap.set(t.startdatetime, {
           start: parseNpoTime(t.startdatetime),
           end: parseNpoTime(t.enddatetime),
           artist: t.artist || "",
-          title: t.title || "",
+          title: name,
+          nr: Number(nr) || 0,
         });
       }
       for (const [k, t] of trackMap) if (t.end < Date.now() - 3600e3) trackMap.delete(k);
@@ -572,7 +576,7 @@
     const t = tracks.find((t) =>
       heard >= t.start + cfg.streamDelayMinSec * 1000 - m &&
       heard <= t.end + cfg.streamDelayMaxSec * 1000 + m);
-    if (t) return { kind: "music", title: t.title, artist: t.artist, key: songKey(t.artist, t.title), src: "tracklijst" };
+    if (t) return { kind: "music", title: t.title, artist: t.artist, nr: t.nr, key: songKey(t.artist, t.title), src: "tracklijst" };
     // Volgens de stream zelf: vanaf het moment dat de titel wisselt (dat hoor je pas ~22 s
     // later) tot het eind plus de buffer.
     const s = cfg.icy && icySongs().find((s) =>
@@ -797,6 +801,9 @@
         });
       }
     }
+
+    // Voor top2000.js: alleen laten weten wat er speelt. Er komt niets terug.
+    window.dispatchEvent(new CustomEvent("radiofix:now", { detail: { playing, kind: d.kind, title: now.title || "", artist: now.artist || "", nr: now.nr || 0 } }));
   }
   let lastMeta = "";
 
