@@ -46,6 +46,16 @@ function check(name, got, want) {
       set(v) { real.set.call(this, v); },
     });
   });
+  // Eerst: de vaste lijst uit config.js staat er vanzelf.
+  const first = await context.newPage();
+  await first.clock.install({ time: at("11:59:00") });
+  await first.goto("http://localhost:8123/");
+  await first.waitForTimeout(300); await first.clock.runFor(1500);
+  check("vaste lijst staat er vanzelf", String(await first.evaluate(() => document.getElementById("mineSetup").hidden && !document.getElementById("mineBody").hidden)), "true");
+  await first.close();
+  // De rest van de test gebruikt een eigen voorbeeldlijst: begin alsof de vaste lijst gewist is.
+  await context.addInitScript(() => { if (!localStorage.getItem("radiofix.mijntop")) localStorage.setItem("radiofix.mijntop", JSON.stringify({ edition: "2026-12-25", none: true })); });
+
   const page = await context.newPage();
   page.on("pageerror", (e) => { fails++; console.log("pageerror:", e.message); });
   const text = (id) => page.evaluate((i) => { const e = document.getElementById(i); return e.checkVisibility() ? e.innerText.replace(/\s+/g, " ").trim() : "(verborgen)"; }, id);
@@ -60,7 +70,13 @@ function check(name, got, want) {
   await page.clock.install({ time: at("11:59:00") });
   await page.goto("http://localhost:8123/");
   await page.clock.runFor(1500);
-  check("zonder link: geen eigen lijst", await text("mine"), "(verborgen)");
+  check("zonder lijst: uitleg", await text("mine"), /nog niet op deze telefoon/);
+  await page.fill("#minePaste", "Hallo daar"); await page.click("#mineSave");
+  check("plakken zonder nummers", await text("mineNote"), /geen nummers/);
+  await page.fill("#minePaste", "Hallo,\nABBA\nDancing Queen\nNummer 19\n26 dec.\n12:00 - 13:00\nVierde\nSlot\nNummer 16\nHelaas hebben deze favorieten van jou het niet gered:\nIemand\nGemist nummer\nDe uitzending van de Top 2000 begint");
+  await page.click("#mineSave"); await page.waitForTimeout(300); await page.clock.runFor(1500);
+  check("mail geplakt", await text("nextUp"), /Dancing Queen.*rond 12:00/);
+  check("mail: gemist", await page.evaluate(() => localStorage.getItem("radiofix.mijntop")), /"pos":\[19,16\],"missed":\[\{"artist":"Iemand","title":"Gemist nummer"\}\]/);
 
   await page.goto("http://localhost:8123/#mijntop=20-19-18-17&gemist=" + encodeURIComponent("Iemand~Gemist nummer|Ander~Ook niet"));
   await page.waitForTimeout(300); await page.clock.runFor(1500);
@@ -79,6 +95,14 @@ function check(name, got, want) {
   await page.click("#about > summary"); await page.waitForTimeout(300);
   check("verloop", await text("aboutBody"), /Nummer 19 · Vorig jaar ook op 19 · uit 1976.*2026: nummer 19 · beste|2026: nummer 19/);
   check("grafiek", String(await page.evaluate(() => document.querySelectorAll("#aboutBody svg .line").length)), "1");
+  const axis = () => page.evaluate(() => [...document.querySelectorAll("#aboutBody svg text[text-anchor=end]")].map((e) => e.textContent).slice(0, -1).join(" "));
+  check("as: hele lijst", await axis(), "1 500 1000 1500 2000");
+  await page.click("#aboutBody .hist-wrap > button");
+  check("ingezoomd", await axis(), "14 30 45");
+  await page.evaluate(() => { const i = document.querySelectorAll("#aboutBody .zoom input")[1]; i.value = 2000; i.dispatchEvent(new Event("input")); });
+  check("gebied kiezen, nooit boven 2000", await axis(), "14 1007 2000");
+  await page.click("#aboutBody .hist-wrap > button");
+  check("weer hele lijst", await axis(), "1 500 1000 1500 2000");
   await goTo("12:07:20");
   check("DJ: zacht", await sound(), "DJ en tussendoor/Zachter");
   check("DJ: geen info in de kaart", await text("t2k"), "(verborgen)");
@@ -103,7 +127,9 @@ function check(name, got, want) {
   check("lijst terug: vanzelf opnieuw", await text("mineCount"), /van 4 geweest/);
   await page.evaluate(() => { document.getElementById("statsFold").open = true; });
   await page.click("#mineForget"); await page.click("#mineForget");
-  check("wissen", await text("mine"), "(verborgen)");
+  check("wissen", await text("mine"), /nog niet op deze telefoon/);
+  await page.reload(); await page.clock.runFor(1500);
+  check("gewist blijft gewist", await text("mine"), /nog niet op deze telefoon/);
 
   console.log(fails ? `\n${fails} FOUT(EN)` : "\nAlles goed");
   await browser.close();

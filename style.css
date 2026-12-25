@@ -247,7 +247,7 @@ details[open] > summary::after { transform: translateY(2px) rotate(-135deg); }
 .hero-main > div { min-width: 0; flex: 1; }
 .hero-main .title { margin-top: 0; }
 .cover { flex: none; width: 84px; height: 84px; border-radius: 14px; object-fit: cover; box-shadow: 0 6px 18px rgba(0, 0, 0, .35); }
-.cover[hidden], .t2k[hidden], #about[hidden], #mine[hidden] { display: none; }
+.cover[hidden], .t2k[hidden], #about[hidden], .zoom[hidden] { display: none; }
 .t2k { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 14px; }
 .t2k > span { background: rgba(0, 0, 0, .34); color: #fff; border-radius: 999px; padding: 4px 10px; font-size: .82rem; font-weight: 600; }
 .t2k > .fav-badge { background: #fff; color: #14161c; }
@@ -318,3 +318,16 @@ h3 + .stat-line { margin-top: 0; }
 .missed { margin: 0 0 8px; padding: 0; list-style: none; font-size: .92rem; }
 .missed li { padding: 4px 0; }
 .missed small { color: var(--muted); }
+
+/* lijst invoeren en grafiek inzoomen (v12) */
+.mine-text { display: block; margin: 8px 0; font-size: .92rem; color: var(--muted); }
+.mine-small { margin: 8px 0 0; font-size: .8rem; color: var(--muted); }
+#minePaste {
+  display: block; width: 100%; margin: 0 0 10px; padding: 10px 12px; resize: vertical;
+  background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 12px; font: inherit; font-size: 1rem;
+}
+.hist-wrap .pill.small { margin: 2px 0 8px; }
+.zoom { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; }
+.zoom-row { display: flex; flex-direction: column; font-size: .85rem; color: var(--muted); }
+.zoom-row b { color: var(--text); font-variant-numeric: tabular-nums; }
+.zoom-row input { width: 100%; height: 36px; margin: 0; accent-color: #ff7a3d; }

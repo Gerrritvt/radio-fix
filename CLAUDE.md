@@ -23,7 +23,7 @@ geef stappen voor mobiel (Chrome op Android, GitHub in de mobiele browser).
   het versienummer `?v=N` in `index.html` (6 plekken), `assetVersion` in `config.js`
   (voor de worklet-bestanden) **en** in `sw.js` (de `FILES`-lijst plus de `CACHE`-naam).
   GitHub Pages cachet 10 minuten. Zonder dit nummer laadde de telefoon de nieuwe HTML met
-  een oud script, en dan werkte niets meer. Huidige versie: **v11**.
+  een oud script, en dan werkte niets meer. Huidige versie: **v12**.
 - **Pushen vanuit Claude Code cloud**: alleen naar de eigen `claude/...`-werkbranch. Een push naar
   `main` of een andere branch wordt door de omgeving geweigerd (403). Live zetten gaat dus via
   een pull request die de gebruiker op de telefoon merget (GitHub in de mobiele browser).
@@ -68,7 +68,7 @@ geef stappen voor mobiel (Chrome op Android, GitHub in de mobiele browser).
   naar het event `radiofix:now` dat `update()` in `app.js` verstuurt, en stuurt niets terug. De
   gebruiker wil dat de hoofdfunctie (hard/zacht) hierdoor niet verandert. Zie "Top 2000" hieronder.
 - `verhalen.js` (v11): korte, zelfgeschreven verhalen `[artiest, titel, jaar, verhaal]`. Geen teksten van NPO
-  overnemen. Algemene verzameling: niet melden welke nummers van de gebruiker zijn.
+  overnemen.
 - `tools/e2e-top2000.js` (v11, nepklok): moet "Alles goed" geven.
 - `sw.js`: service worker. Network-first met `cache: "no-cache"`; de stream en de NPO-API
   worden nooit gecachet.
@@ -227,9 +227,10 @@ Overige onderdelen:
     (`herhalingen.py` rond 16:31:30, 17:02:50, 17:04:34 en 17:05:46).
 
 ## Top 2000 (v11, gemeten op 25-12-2026)
-- **Eigen lijst = privé, repo = openbaar.** De lijst komt binnen via een persoonlijke link
-  `#mijntop=3-8-9&gemist=Artiest~Titel|...` (posities in de editie van dit jaar) en staat alleen in
-  `localStorage` `radiofix.mijntop`. Nooit in de repo, tests, commits of PR-teksten zetten.
+- **Eigen lijst**: staat sinds v12 op verzoek van de gebruiker vast in `config.js` (`top2000.mine`), zonder naam
+  (de repo is openbaar: geen naam, mailadres of mail erbij zetten). Een andere lijst kan via
+  `#mijntop=3-8-9&gemist=Artiest~Titel|...` of door de mail van NPO te plakken; die staat in
+  `localStorage` `radiofix.mijntop` en gaat voor. Gewist = `none: true` (dan komt de vaste lijst niet terug).
 - **Titel met positie**: `/api/tracks` geeft nu `"#1847: Dancing In The Street"`; de ICY-titel niet. `app.js`
   haalt de positie eraf (`nr`), anders gold hetzelfde nummer als "nieuw" en ging reclame te vroeg hard.
 - **Lijst**: `https://www.nporadio2.nl/api/charts/npo-radio-2-top-2000-van-2026-12-25` (1,6 MB, CORS OK): positie,
@@ -239,8 +240,9 @@ Overige onderdelen:
 - **Posities per jaar**: `/api/statistics/search/track/<titel>` of `search/tracks/<artiest>` -> `id`, dan
   `/api/statistics/positions/track/<id>` (ook `release_year`). Namen verschillen soms, dus soepel zoeken en
   controleren dat de positie van dit jaar klopt (52 van 52 willekeurige nummers gevonden).
+- **Grafiek**: as altijd 1 tot 2000 (wens van de gebruiker); inzoomen naar een gebied kan, nooit buiten 1-2000.
 - De verhalen van NPO staan alleen in de HTML van de `detailUrl`, zonder CORS: de app linkt ernaar.
-- **Volgend jaar**: `top2000` in `config.js` aanpassen (`edition`, `chartUrl`, `from`, `to`).
+- **Volgend jaar**: `top2000` in `config.js` aanpassen (`edition`, `chartUrl`, `from`, `to`, `mine`).
 
 ## Ontwikkelomgeving (Claude Code cloud)
 - De cloud-omgeving **`radio-fix`** staat `icecast.omroep.nl`, `www.nporadio2.nl` en
