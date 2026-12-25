@@ -145,10 +145,12 @@ Klacht: reclame op normaal volume. Opname 08:04:38-09:10 (live-kant), nagespeeld
   verkeer ~09:01:43-09:02:10. Er is dus reclame **voor en na** het nieuws.
 - **Geen tussengeluid** tussen de reclames (max 0,51), dus v10 herkende niets. De vaste tijdvensters
   voor nieuws en verkeer zetten de reclame daardoor op normaal volume.
-- Elk blok begint met een **STER-startjingle** (rol `start`, `ster-begin`, 3 s, drempel 0,8) en eindigt met de
+- Elk blok begint met een **STER-startjingle** (rol `start`, `ster-begin`, 3 s, drempel 0,9) en eindigt met de
   bekende eindjingle (0,91-0,98). De startjingle lijkt op de eindjingle (0,69-0,73) en geeft dus ook
   een `end`-treffer, ~0,5 s eerder; `onDetector` negeert een `end` binnen 5 s na een `start`.
-- Startjingle op het andere blok: 0,96; elders in 66 min hooguit 0,65. Vingerafdruk uit maar 2
+- Startjingle op het andere blok: 0,96; blokken van 10:00 (nooit eerder gehoord, 09:56:13-09:59:53 en
+  10:01:48-10:05:22): 0,97-0,98. Eindjingles scoren er tot 0,80 op (10:05:22), dus **niet onder 0,85**
+  zetten: een eind dat voor een begin wordt aangezien maakt het nieuws zacht. Vingerafdruk uit maar 2
   voorkomens (`tools/analyse/voeg_toe.py`).
 - Na een start: reclame tot de eindjingle, een nieuw nummer of 330 s (`ads.blockSec`).
 - De tracklijst zet de **positie voor de titel** ("#1877: Remember The Time"), ICY niet: `songKey()` haalt
