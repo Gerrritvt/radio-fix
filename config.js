@@ -54,11 +54,13 @@ window.RADIO_CONFIG = {
   // (Om 17:02 praatte de DJ door de eindjingle heen en begon het nieuws 28 s na het laatste
   // tussengeluid; met 50 s viel het begin van het nieuws weg.)
   // maxSec: nooit langer reclame dan dit per blok (blokken duurden 2,5 tot 4,3 min).
+  // blockSec: zo lang hoogstens reclame na een startjingle zonder eindjingle (gemeten 25-12, Top
+  // 2000: blokken van 294 en 184 s, zonder tussengeluid tussen de reclames).
   // learnThreshold: drempel voor geleerde reclames (0-1). Gemeten buiten reclameblokken en
   // buiten nummers: max 0.60; een herhaalde reclame scoort 0.96-0.99.
   // Een nieuw nummer zet het geluid altijd meteen weer aan.
-  ads: { quietAfterSec: 32, maxSec: 360, learnThreshold: 0.75 },
+  ads: { quietAfterSec: 32, maxSec: 360, blockSec: 330, learnThreshold: 0.75 },
 
   // Zelfde nummer als ?v= in index.html: voor de bestanden van de AudioWorklet.
-  assetVersion: 10,
+  assetVersion: 11,
 };

@@ -23,7 +23,7 @@ geef stappen voor mobiel (Chrome op Android, GitHub in de mobiele browser).
   het versienummer `?v=N` in `index.html` (4 plekken), `assetVersion` in `config.js`
   (voor de worklet-bestanden) **en** in `sw.js` (de `FILES`-lijst plus de `CACHE`-naam).
   GitHub Pages cachet 10 minuten. Zonder dit nummer laadde de telefoon de nieuwe HTML met
-  een oud script, en dan werkte niets meer. Huidige versie: **v10**.
+  een oud script, en dan werkte niets meer. Huidige versie: **v11**.
 - **Pushen vanuit Claude Code cloud**: alleen naar de eigen `claude/...`-werkbranch. Een push naar
   `main` of een andere branch wordt door de omgeving geweigerd (403). Live zetten gaat dus via
   een pull request die de gebruiker op de telefoon merget (GitHub in de mobiele browser).
@@ -52,7 +52,7 @@ geef stappen voor mobiel (Chrome op Android, GitHub in de mobiele browser).
 - `detector-core.js`: kenmerken (FFT, 32 log-banden 200-6000 Hz, 50 frames/s) en `Matcher`
   (correlatie met vingerafdrukken, ongevoelig voor volume). Draait in de worklet én in Node.
 - `detector-worklet.js`: AudioWorklet `jingle-detector`. Meldt treffers, leert reclames.
-- `jingles.js`: vingerafdrukken van het STER-tussengeluid en de STER-eindjingle (`window.RADIO_JINGLES`).
+- `jingles.js`: vingerafdrukken van het STER-tussengeluid, de STER-eindjingle en de STER-startjingle (v11) (`window.RADIO_JINGLES`).
 - `tools/`: `simulate.js` (worklet naspelen op een opname), `e2e.js` (Playwright-test met een
   opname als stream), `e2e-onderdelen.js` (scenariotest met nepklok: schakelaars, nieuws 1x per
   N uur, weer/verkeer, ICY, v10: uitklapblokken, samenvatting, eenmalig omzetten van
@@ -138,6 +138,23 @@ Ook live getest in Chromium met de echte stream rond 12:00: werkte zoals bedoeld
 - Werkt alleen met CORS (Web Audio). In de fallback zonder CORS: "niet beschikbaar".
 - Het logboek in de app (uitklapbaar) toont elke treffer met score, plus live scores.
 - **Opnieuw afstellen**: `tools/analyse/LEESMIJ.md`. Testen: `tools/simulate.js` en `tools/e2e.js`.
+
+### Top 2000: andere opbouw van de reclame (v11, gemeten 25-12-2026)
+Klacht: reclame op normaal volume. Opname 08:04:38-09:10 (live-kant), nagespeeld in de app:
+- Blokken: tot 08:05:50, 08:54:58-08:59:52 en 09:02:12-09:05:16. Nieuws 08:59:56, weer 09:01:40,
+  verkeer ~09:01:43-09:02:10. Er is dus reclame **voor en na** het nieuws.
+- **Geen tussengeluid** tussen de reclames (max 0,51), dus v10 herkende niets. De vaste tijdvensters
+  voor nieuws en verkeer zetten de reclame daardoor op normaal volume.
+- Elk blok begint met een **STER-startjingle** (rol `start`, `ster-begin`, 3 s, drempel 0,8) en eindigt met de
+  bekende eindjingle (0,91-0,98). De startjingle lijkt op de eindjingle (0,69-0,73) en geeft dus ook
+  een `end`-treffer, ~0,5 s eerder; `onDetector` negeert een `end` binnen 5 s na een `start`.
+- Startjingle op het andere blok: 0,96; elders in 66 min hooguit 0,65. Vingerafdruk uit maar 2
+  voorkomens (`tools/analyse/voeg_toe.py`).
+- Na een start: reclame tot de eindjingle, een nieuw nummer of 330 s (`ads.blockSec`).
+- De tracklijst zet de **positie voor de titel** ("#1877: Remember The Time"), ICY niet: `songKey()` haalt
+  die weg. Een nummer dat ruim vóór de reclame begon telt niet als nieuw.
+- Beperking: start je de app midden in een blok, dan is de startjingle gemist en kan die reclame rond
+  het hele uur nog hard zijn tot de eindjingle.
 
 Overige onderdelen:
 - **Volume gelijk trekken**: Web Audio met een `DynamicsCompressor` en makeup-gain.

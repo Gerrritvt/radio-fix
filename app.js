@@ -128,6 +128,7 @@
   // Een AudioWorklet (detector-worklet.js) luistert mee, vóór de volumeknop, dus ook als
   // het geluid zacht staat, en vergelijkt het geluid met vingerafdrukken (jingles.js):
   //  - STER-tussengeluid (tussen twee reclames)  -> reclame, en dat blijft zo zolang ze komen
+  //  - STER-startjingle (Top 2000)               -> reclame tot de eindjingle
   //  - STER-eindjingle                           -> geen reclame meer
   //  - een eerder geleerde reclame               -> reclame (een blok begint zonder jingle)
   // Reclame houdt op bij: de eindjingle, een nieuw nummer, cfg.ads.quietAfterSec zonder
@@ -137,6 +138,7 @@
   let autoAdSince = 0;
   let autoAdUntil = 0;
   let autoAdTrack = null;             // nummer dat speelde toen de reclame begon
+  let lastStartJingle = 0;            // laatste STER-startjingle
   let lastEndJingle = 0;              // laatste STER-eindjingle (klok van de telefoon)
   const builtin = (window.RADIO_JINGLES && window.RADIO_JINGLES.templates) || [];
   const LEARNED_KEY = "radiofix.learnedAds";
@@ -236,6 +238,11 @@
     const pct = ` (${Math.round(msg.score * 100)}%)`;
     if (!playing) { log(`${label}${pct}`); return; }
     const t = Date.now();
+    if (msg.role === "end" && t - lastStartJingle < 5000) {
+      // De startjingle lijkt op de eindjingle (score 0,7): dit is nog dezelfde startjingle.
+      log(`${label}${pct}: genegeerd (startjingle)`);
+      return;
+    }
     if (msg.role === "end") {
       log(`${label}${pct}` + (t < autoAdUntil ? ": reclame voorbij" : ""));
       autoAdUntil = 0;
@@ -250,7 +257,16 @@
       } else {
         log(`${label}${pct}`);
       }
-      autoAdUntil = Math.min(t + cfg.ads.quietAfterSec * 1000, autoAdSince + cfg.ads.maxSec * 1000);
+      if (msg.role === "start") {
+        // Tijdens de Top 2000 zit er geen tussengeluid tussen de reclames: reclame tot de
+        // eindjingle, een nieuw nummer, of cfg.ads.blockSec.
+        lastStartJingle = t;
+        autoAdSince = t;
+        autoAdUntil = t + cfg.ads.blockSec * 1000;
+      } else {
+        // Nooit korter maken wat de startjingle al zette.
+        autoAdUntil = Math.max(autoAdUntil, Math.min(t + cfg.ads.quietAfterSec * 1000, autoAdSince + cfg.ads.maxSec * 1000));
+      }
     }
     update();
   }
@@ -562,7 +578,8 @@
 
   // Zelfde nummer uit tracklijst en stream herkennen ("Last Dance" = "Last dance",
   // "American Pie (edit)" = "American pie").
-  const songKey = (artist, title) => `${artist}|${title}`.toLowerCase().replace(/\(.*?\)/g, "").replace(/[^a-z0-9|]/g, "");
+  // Tijdens de Top 2000 zet de tracklijst de positie voor de titel ("#1877: "), de stream niet.
+  const songKey = (artist, title) => `${artist}|${title.replace(/^#\d+:\s*/, "")}`.toLowerCase().replace(/\(.*?\)/g, "").replace(/[^a-z0-9|]/g, "");
 
   // Wat hoor je op dit moment? De vertraging van de stream is niet precies bekend
   // (zie config.js), dus een nummer telt van het vroegst tot het laatst mogelijke moment.
@@ -572,12 +589,12 @@
     const t = tracks.find((t) =>
       heard >= t.start + cfg.streamDelayMinSec * 1000 - m &&
       heard <= t.end + cfg.streamDelayMaxSec * 1000 + m);
-    if (t) return { kind: "music", title: t.title, artist: t.artist, key: songKey(t.artist, t.title), src: "tracklijst" };
+    if (t) return { kind: "music", title: t.title, artist: t.artist, key: songKey(t.artist, t.title), start: t.start, src: "tracklijst" };
     // Volgens de stream zelf: vanaf het moment dat de titel wisselt (dat hoor je pas ~22 s
     // later) tot het eind plus de buffer.
     const s = cfg.icy && icySongs().find((s) =>
       heard >= s.start - m && heard <= s.end + cfg.icy.lagMaxSec * 1000 + m);
-    if (s) return { kind: "music", title: s.title, artist: s.artist, key: songKey(s.artist, s.title), src: "stream" };
+    if (s) return { kind: "music", title: s.title, artist: s.artist, key: songKey(s.artist, s.title), start: s.start, src: "stream" };
     return { kind: "dj", title: "", artist: "" };
   }
 
@@ -661,7 +678,9 @@
     if (now.kind === "music") {
       adMuteUntil = 0;   // nummer begint: "stil tot volgende nummer" vervalt
       // Herkende reclame vervalt zodra er een (nieuw) nummer begint.
-      if (autoAdUntil && now.key !== autoAdTrack) {
+      // Een nummer dat ruim vóór de reclame begon is niet nieuw, ook al is de naam anders gespeld
+      // (tracklijst en stream verschillen soms).
+      if (autoAdUntil && now.key !== autoAdTrack && now.start > autoAdSince - 90e3) {
         log("Nummer begint: reclame voorbij");
         autoAdUntil = 0;
       }

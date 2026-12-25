@@ -3,6 +3,7 @@
 //
 // Rollen van vingerafdrukken:
 //   "sep"     STER-tussengeluid (tussen twee reclames)       -> reclame
+//   "start"   STER-startjingle (begin van het blok, Top 2000)  -> reclame
 //   "end"     STER-eindjingle (einde van het blok)            -> geen reclame meer
 //   "learned" begin van een reclame die we eerder hoorden     -> reclame
 //
@@ -78,7 +79,7 @@ class JingleDetector extends AudioWorkletProcessor {
       if (currentTime - (this.lastHit[id] ?? -1e9) < COOLDOWN_SEC) continue;
       this.lastHit[id] = currentTime;
       this.port.postMessage({ type: "hit", id, role: m.role, score: s, time: currentTime });
-      if (m.role === "sep" || m.role === "end") this.marker(m.role);
+      if (m.role !== "learned") this.marker(m.role);
     }
     if (learnedPeak > -1 && !(this.peak.learned >= learnedPeak)) this.peak.learned = learnedPeak;
 
