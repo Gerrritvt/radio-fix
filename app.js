@@ -577,6 +577,7 @@
   // de URL (de CDN geeft dan meteen de verse lijst), elke 3 s vragen, en bij een fout de oude
   // lijst houden (de tijden erin blijven kloppen).
   const trackMap = new Map();         // startdatetime -> nummer
+  let newest = null;                  // nieuwste nummer dat NPO ooit meldde (blijft staan, ook na een uur; zie npoMissing)
   let tracksOkAt = 0;                 // laatste keer dat de tracklijst binnenkwam (klok van de telefoon)
   let tracksBusy = false;
   let tracksFailing = false;
@@ -598,13 +599,15 @@
         // Tijdens de Top 2000 zet NPO de positie voor de titel: "#1847: Dancing In The Street". In de
         // stream staat die er niet bij, dus eraf halen (anders lijkt hetzelfde nummer een nieuw nummer).
         const [, nr, name] = /^(?:#(\d{1,4}):\s*)?([^]*)$/.exec(t.title || "");
-        trackMap.set(t.startdatetime, {
+        const song = {
           start: parseNpoTime(t.startdatetime),
           end: parseNpoTime(t.enddatetime),
           artist: t.artist || "",
           title: name,
           nr: Number(nr) || 0,
-        });
+        };
+        trackMap.set(t.startdatetime, song);
+        if (!newest || song.start > newest.start) newest = song;
       }
       for (const [k, t] of trackMap) if (t.end < Date.now() - 3600e3) trackMap.delete(k);
       tracks = [...trackMap.values()].sort((a, b) => b.start - a.start);
@@ -801,6 +804,35 @@
     return { kind: "dj", title: "", artist: "" };
   }
 
+  // Vangnet (v19): meldt NPO nog wel nummers? Op 26-12 bleven vanaf 17:37 de tracklijst en de titels in de stream leeg,
+  // terwijl er gewoon muziek draaide: de app dacht dat de DJ praatte en zette muziek zacht. Tijdens de Top 2000 weten we
+  // uit het uitzendschema (window.RadioSchema, uit top2000.js) wanneer het volgende nummer had moeten beginnen.
+  // Is dat ruim voorbij en is er niets gemeld, dan is dit het nummer dat er waarschijnlijk speelt, anders null.
+  // Dit kan het geluid alleen aanzetten, nooit zachter.
+  function npoMissing() {
+    const plan = window.RadioSchema;
+    if (!plan || !plan.length || !newest) return null;
+    const g = cfg.planGraceSec, live = Date.now(), hour = (t) => Math.floor(t / 3600e3);
+    const tt = live - stallMs() - cfg.heardAfterSec * 1000;     // wat je nu hoort, in de tijd van de tracklijst
+    // Binnen hetzelfde uur loopt de uitzending evenveel voor of achter als bij het laatst gemelde nummer; na het
+    // nieuws begint het weer op tijd.
+    const ref = newest.nr && plan.find((p) => p.nr === newest.nr);
+    const drift = ref && Math.abs(newest.start - ref.time) < 10 * 60e3 ? newest.start - ref.time : 0;
+    const same = (p) => !!ref && hour(p.time) === hour(ref.time);
+    // (titels uit de stream lopen ~8 s achter op de tracklijst)
+    const seen = (cfg.icy ? icySongs() : []).map((s) => Math.min(s.end, live) - 8000);
+    const lastEnd = Math.max(newest.end, ...seen);
+    let late = false, guess = null;
+    for (const p of plan) {
+      const at = p.time + (same(p) ? drift : 0);
+      if (at > tt) break;
+      if (at < lastEnd - 60e3) continue;                        // dat nummer is al geweest
+      guess = p;
+      if (at + (same(p) ? g.sameHour : g.afterNews) * 1000 <= tt) late = true;
+    }
+    return late ? guess : null;
+  }
+
   // Vaste onderdelen rond het uur (cfg.schedule, gemeten aan de live-kant van de stream).
   const liveNow = () => Date.now() - stallMs() - cfg.bufferLagSec * 1000;
   function scheduled() {
@@ -919,6 +951,9 @@
       autoAdUntil = 0;
     }
     if (playing && Date.now() < autoAdUntil) return { kind: "ads" };
+    // NPO meldt geen nummers terwijl er volgens het schema wel een speelt: geluid aan.
+    const guess = npoMissing();
+    if (guess) return { kind: "dj", unsure: true, guess };
     // Geen verse info (tracklijst al even niet binnen en geen titels uit de stream)? Dan weet de
     // app niet of er een nummer loopt: geluid aan.
     if (playing && !infoFresh()) return { kind: "dj", unsure: true };
@@ -949,7 +984,7 @@
       return settings.hear.music ? { ...c, duck: false, reason: "Muziek" } : { ...c, duck: true, reason: "Muziek staat uit" };
     }
     if (adMuteUntil > t) return { ...c, duck: true, reason: "Stil tot het volgende nummer" };
-    if (c.unsure) return { ...c, duck: false, reason: "Geen info over nummers: geluid aan" };
+    if (c.unsure) return { ...c, duck: false, reason: c.guess ? "NPO geeft nu geen titels door: geluid blijft aan" : "Geen info over nummers: geluid aan" };
     if (!settings.hear[k]) return { ...c, duck: true, reason: `${label} staat uit` };
     if (k === "news" && playing && !newsAllowed(c)) {
       return { ...c, duck: true, reason: `Nieuws al gehoord om ${clock(newsLast)}` };
@@ -966,20 +1001,21 @@
       const key = `${d.kind}|${d.duck}|${!!d.unsure}`;
       if (key !== lastLogged) {
         lastLogged = key;
-        const why = d.kind === "music" && now.src ? ` (${now.src})` : d.unsure ? " (geen info)" : "";
+        const why = d.kind === "music" && now.src ? ` (${now.src})` : d.guess ? " (NPO meldt geen nummers)" : d.unsure ? " (geen info)" : "";
         log(`Nu: ${KINDS[d.kind].label}${why} · ${d.duck ? (level === 0 ? "stil" : "zacht") : "normaal volume"}`);
       }
     } else lastLogged = "";
 
     // "Nu"-kaart
     const hero = $("hero");
-    hero.dataset.kind = playing ? d.kind : "idle";
+    const guess = d.guess;             // geschat nummer uit het schema (npoMissing)
+    hero.dataset.kind = !playing ? "idle" : guess ? "music" : d.kind;
     hero.classList.toggle("playing", playing);
     hero.classList.toggle("ducked", playing && d.duck);
     // Nog niet aan het luisteren: laten zien welk nummer er nu op de radio is (dat hoor je als je op afspelen tikt).
     const idleSong = !playing && d.kind === "music";
-    $("kindIcon").setAttribute("href", "#" + (playing || idleSong ? KINDS[d.kind].icon : "i-radio"));
-    $("kindText").textContent = playing ? KINDS[d.kind].label : idleSong ? "Nu op Radio 2" : "Radio";
+    $("kindIcon").setAttribute("href", "#" + (guess ? "i-music" : playing || idleSong ? KINDS[d.kind].icon : "i-radio"));
+    $("kindText").textContent = guess ? "Waarschijnlijk nu" : playing ? KINDS[d.kind].label : idleSong ? "Nu op Radio 2" : "Radio";
     $("volBadge").hidden = !playing;
     $("volIcon").setAttribute("href", !d.duck ? "#i-vol" : level === 0 ? "#i-vol-off" : "#i-vol-low");
     $("volText").textContent = !d.duck ? "Normaal" : level === 0 ? "Stil" : "Zachter";
@@ -987,7 +1023,8 @@
     $("play").setAttribute("aria-label", playing ? "Stoppen" : "Afspelen");
 
     let title, artist;
-    if (d.kind === "music") { title = now.title || "Muziek"; artist = now.artist; }
+    if (guess) { title = guess.title; artist = guess.artist; }
+    else if (d.kind === "music") { title = now.title || "Muziek"; artist = now.artist; }
     else if (!playing) {
       title = "NPO Radio 2";
       artist = programme ? programme.name + (programme.presenters ? ` met ${programme.presenters}` : "")
@@ -1039,7 +1076,7 @@
     if ("mediaSession" in navigator) {
       const meta = {
         title: d.kind === "music" ? (now.title || "NPO Radio 2") : title,
-        artist: d.kind === "music" ? (now.artist || "") : (d.duck ? d.reason.replace(/,? nog \d+:\d+$/, "") : (programme ? programme.name : "NPO Radio 2")),
+        artist: guess ? guess.artist : d.kind === "music" ? (now.artist || "") : (d.duck ? d.reason.replace(/,? nog \d+:\d+$/, "") : (programme ? programme.name : "NPO Radio 2")),
       };
       const key = JSON.stringify(meta);
       if (key !== lastMeta) {
@@ -1052,7 +1089,9 @@
     }
 
     // Voor top2000.js: alleen laten weten wat er speelt. Er komt niets terug.
-    window.dispatchEvent(new CustomEvent("radiofix:now", { detail: { playing, kind: d.kind, title: now.title || "", artist: now.artist || "", nr: now.nr || 0, inMs: playing ? now.inMs || 0 : 0 } }));
+    window.dispatchEvent(new CustomEvent("radiofix:now", { detail: guess
+      ? { playing, kind: "music", title: guess.title, artist: guess.artist, nr: guess.nr, inMs: 0, guess: true }
+      : { playing, kind: d.kind, title: now.title || "", artist: now.artist || "", nr: now.nr || 0, inMs: playing ? now.inMs || 0 : 0, guess: false } }));
   }
   let lastMeta = "";
 
@@ -1108,7 +1147,20 @@
   update();
 
   if ("serviceWorker" in navigator) {
-    navigator.serviceWorker.register("sw.js").catch(() => {});
+    // Nieuwe versie (v19): een app op het startscherm blijft vaak dagen openstaan en liet dan nog de oude versie zien.
+    // Daarom bij terugkomst kijken of er een nieuwe is, en die laden zodra de radio niet speelt.
+    const renew = async () => {
+      if (playing || starting || document.visibilityState !== "visible" || !navigator.serviceWorker.controller) return;
+      const names = await caches.keys();
+      const newer = names.some((n) => Number((/^radiofix-v(\d+)$/.exec(n) || [])[1]) > cfg.assetVersion);
+      if (newer && !playing && !starting) location.reload();
+    };
+    navigator.serviceWorker.register("sw.js").then((reg) => {
+      document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "visible") { reg.update().catch(() => {}); renew().catch(() => {}); }
+      });
+    }).catch(() => {});
+    navigator.serviceWorker.addEventListener("controllerchange", () => renew().catch(() => {}));
     // De oude versie in stabiel/ bestaat niet meer (v10): haar service worker afmelden.
     const oldScope = new URL("stabiel/", location.href).href;
     navigator.serviceWorker.getRegistrations()
