@@ -19,13 +19,13 @@ function check(name, got, want) {
 }
 
 // steps: [live-tijd, "hit rol" of null, verwacht of null]
-async function scenario(browser, name, startAt, steps, { detector = true } = {}) {
+async function scenario(browser, name, startAt, steps, { detector = true, songs = tracks } = {}) {
   console.log(`\n== ${name}`);
   const context = await browser.newContext({ ...devices["Pixel 7"], timezoneId: "Europe/Amsterdam" });
   const cors = { "access-control-allow-origin": "*" };
   await context.route("**/icecast.omroep.nl/radio2-bb-mp3**", (r) => r.fulfill({ status: 200, body: mp3, headers: { "content-type": "audio/mpeg", ...cors } }));
   await context.route("**/icecast.omroep.nl/radio2-sb-aac**", (r) => r.abort());
-  await context.route("**/api/tracks**", (r) => r.fulfill({ status: 200, body: JSON.stringify(tracks), headers: { "content-type": "application/json", ...cors } }));
+  await context.route("**/api/tracks**", (r) => r.fulfill({ status: 200, body: JSON.stringify(songs), headers: { "content-type": "application/json", ...cors } }));
   await context.route("**/api/miniplayer/**", (r) => r.fulfill({ status: 200, body: "{}", headers: { "content-type": "application/json", ...cors } }));
   await context.route("**/api/charts/**", (r) => r.abort());
   await context.addInitScript((detector) => {
@@ -64,6 +64,8 @@ async function scenario(browser, name, startAt, steps, { detector = true } = {})
   await context.close();
 }
 
+const LATE = { data: [{ artist: "Janis Joplin", title: "#1537: Cry Baby", startdatetime: "2026-12-25T21:49:50", enddatetime: "2026-12-25T21:53:40" }] };
+const TRAFFIC = "Verkeer/Normaal";
 const DJ = "DJ en tussendoor/Zachter", ADS = "Reclame/Zachter", NEWS = "Nieuws/Normaal", MUSIC = "Muziek/Normaal";
 (async () => {
   const browser = await chromium.launch({ args: ["--autoplay-policy=no-user-gesture-required"] });
@@ -113,6 +115,21 @@ const DJ = "DJ en tussendoor/Zachter", ADS = "Reclame/Zachter", NEWS = "Nieuws/N
       ["22:02:08", "start", ADS],
       ["22:04:20", "end", DJ],           // na het tweede blok komt geen nieuws meer
     ]),
+    // 26-12 om 12:00 (hier als 22:00): nieuws ruim voor het hele uur, en een blok van 274 s.
+    scenario(browser, "26-12 12:00: vroeg nieuws en een lang blok", "21:56:00", [
+      ["21:57:58", null, DJ],
+      ["21:58:06", "end", NEWS],          // v16: pas hard om 21:58:45
+      ["22:00:20", null, NEWS],
+      ["22:00:31", "start", ADS],
+      ["22:04:55", null, ADS],
+      ["22:05:03", null, ADS],           // v16: na 270 s "Verkeer" op normaal volume
+      ["22:05:05", "end", TRAFFIC],
+    ], { songs: LATE }),
+    scenario(browser, "26-12 12:00: geopend tijdens dat blok", "22:02:04", [
+      ["22:04:40", null, DJ],
+      ["22:04:55", null, DJ],            // v16: "Verkeer" op normaal volume
+      ["22:05:05", "end", TRAFFIC],
+    ], { songs: LATE }),
     // De klacht van 26-12: app geopend tijdens het blok na het nieuws. Tot v15 heette dat "Nieuws" en stond het hard.
     scenario(browser, "pas tijdens het blok na het nieuws gestart: zacht", "22:02:30", [
       ["22:02:40", null, DJ],

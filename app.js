@@ -807,6 +807,7 @@
           // Bulletin = het hele (of halve) uur waar het bij hoort, op de minuut afgerond.
           const slot = Math.round((base + (seg.slot || 0) * 1000) / 60e3) * 60e3;
           if (seg.kind === "news" && !newsNow(tLive, base)) return null;
+          if (seg.afterNews && !blockOver(base)) return null;
           return { kind: seg.kind, slot };
         }
       }
@@ -833,10 +834,20 @@
     if (end) return tLive < end.at + n.maxSec * 1000 && !seen.some((m) => m.role === "start" && m.at > end.at);
     if (seen.some((m) => m.role === "start")) return false;
     if (tLive < base + n.fallbackSec * 1000) return false;
-    const listening = webAudioOk && (detectorState === "actief" || detectorState === "laden");
     // Vroeg genoeg begonnen met luisteren: dan was de startjingle van het blok na het nieuws gehoord.
-    if (listening) return detectorSince <= base + n.listenBySec * 1000;
+    if (listening()) return detectorSince <= base + n.listenBySec * 1000;
     return tLive < base + n.blindToSec * 1000;
+  }
+
+  const listening = () => webAudioOk && (detectorState === "actief" || detectorState === "laden");
+
+  // Is het reclameblok na het nieuws voorbij? Zeker als de eindjingle ervan gehoord is. Luistert de herkenning al
+  // sinds het nieuws mee, dan was de startjingle gehoord en regelt autoAdUntil het. Anders is het onbekend
+  // (gemeten 26-12: laat geopend, en de laatste 15 s van het blok gingen hard als "Verkeer").
+  function blockOver(base) {
+    if (!listening()) return false;
+    const t = base + cfg.news.listenBySec * 1000;
+    return detectorSince <= t || marks.some((m) => m.role === "end" && m.at > t);
   }
 
   // Nieuws hoogstens één keer per settings.newsEveryH uur.

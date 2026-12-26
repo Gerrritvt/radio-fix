@@ -47,11 +47,13 @@ window.RADIO_CONFIG = {
   //   weer door de DJ 16:31:03-16:31:19 (halfuur)
   //   25-12 (Top 2000): reclame 21:5x-22:00:07, nieuws+weer 22:00:16-22:02:00, reclame 22:02:05-22:04:37;
   //     reclame 22:57:48-23:00:14, nieuws 23:00:14-23:02:30, reclame 23:02:31-23:04:22
+  //   26-12: reclame tot 11:58:06, nieuws 11:58:11-12:00:2x, reclame 12:00:31-12:05:05 (274 s)
+  // afterNews: alleen als het reclameblok na het nieuws zeker voorbij is (blockOver() in app.js).
   // Het nieuwsvenster is dus ruim en bevat ook reclame; news (hieronder) bepaalt wat echt nieuws is.
   // slot (alleen nieuws): het hele uur waar het bulletin bij hoort.
   schedule: [
-    { kind: "news",    from: -75,  to: 290, slot: 0 },
-    { kind: "traffic", from: 290,  to: 400 },
+    { kind: "news",    from: -150, to: 290, slot: 0 },
+    { kind: "traffic", from: 290,  to: 400, afterNews: true },
     { kind: "weather", from: 1845, to: 1895 },
     { kind: "traffic", from: 1895, to: 2000 },
   ],
@@ -65,8 +67,9 @@ window.RADIO_CONFIG = {
   // learnThreshold: drempel voor geleerde reclames (0-1). Gemeten buiten reclameblokken en
   // buiten nummers: max 0.60; een herhaalde reclame scoort 0.96-0.99.
   // Een nieuw nummer zet het geluid altijd meteen weer aan.
-  // blockSec: zo lang reclame na een startjingle als de eindjingle gemist wordt.
-  ads: { quietAfterSec: 32, blockSec: 270, maxSec: 360, learnThreshold: 0.75 },
+  // blockSec: zo lang reclame na een startjingle als de eindjingle gemist wordt. Langste blok gemeten: 274 s
+  // (26-12 om 12:00; met 270 s gingen de laatste seconden toen hard).
+  ads: { quietAfterSec: 32, blockSec: 330, maxSec: 360, learnThreshold: 0.75 },
 
   // Wanneer binnen het nieuwsvenster (schedule) is het echt nieuws? Zie newsNow() in app.js.
   // Seconden t.o.v. het hele uur (live-kant), behalve maxSec (vanaf de eindjingle).
@@ -147,5 +150,5 @@ window.RADIO_CONFIG = {
   },
 
   // Zelfde nummer als ?v= in index.html: voor de bestanden van de AudioWorklet.
-  assetVersion: 16,
+  assetVersion: 17,
 };

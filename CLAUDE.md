@@ -23,7 +23,7 @@ geef stappen voor mobiel (Chrome op Android, GitHub in de mobiele browser).
   het versienummer `?v=N` in `index.html` (7 plekken), `assetVersion` in `config.js`
   (voor de worklet-bestanden) **en** in `sw.js` (de `FILES`-lijst plus de `CACHE`-naam).
   GitHub Pages cachet 10 minuten. Zonder dit nummer laadde de telefoon de nieuwe HTML met
-  een oud script, en dan werkte niets meer. Huidige versie: **v16**.
+  een oud script, en dan werkte niets meer. Huidige versie: **v17**.
 - **Pushen vanuit Claude Code cloud**: alleen naar de eigen `claude/...`-werkbranch. Een push naar
   `main` of een andere branch wordt door de omgeving geweigerd (403). Live zetten gaat dus via
   een pull request die de gebruiker op de telefoon merget (GitHub in de mobiele browser).
@@ -87,7 +87,8 @@ geef stappen voor mobiel (Chrome op Android, GitHub in de mobiele browser).
    ICY-titel uit de stream (zie Databronnen). Muziek gaat voor alles.
 2. **Reclame** (`ads`): automatisch herkend (zie hieronder).
 3. **Vast onderdeel op tijd** (`cfg.schedule`, live-kant + `bufferLagSec` 22 s + gemeten haperingen):
-   nieuws hh:-1:15 tot hh:+4:50 (v13: alleen het echte nieuws daarbinnen, zie hieronder), verkeer hh:04:50-hh:06:40, weer hh:30:45-hh:31:35,
+   nieuws hh:-2:30 tot hh:+4:50 (v13: alleen het echte nieuws daarbinnen, zie hieronder), verkeer hh:04:50-hh:06:40
+   (v17: alleen als het reclameblok na het nieuws zeker voorbij is, `blockOver()`), weer hh:30:45-hh:31:35,
    verkeer hh:31:35-hh:33:20. Er is **geen geluidje** gevonden waaraan nieuws, weer of verkeer
    te herkennen zijn: dit is een schatting op basis van metingen (zie Databronnen).
 4. **Geen info** (v9, `infoFresh()`): komt de tracklijst al 10 s niet binnen én zijn er geen
@@ -132,7 +133,11 @@ werd, en dat zat op 25-12 op Radio 2 **in geen van de 4 blokken** (max 46%; op 3
 - **App pas geopend na hh:+1:15** (`listenBySec`, v16): dan kan het tweede blok al bezig zijn en is de startjingle gemist, dus
   geen "Nieuws". Tot v15 telde dan het hele venster: wie om 11:02:30 opende hoorde 2 minuten reclame op normaal volume
   (nagespeeld met de opname van 26-12). Herkenning niet beschikbaar: nieuws alleen van +0:20 tot +1:30 (`blindToSec`).
-- Na een startjingle blijft het reclame tot de eindjingle, een nieuw nummer of `ads.blockSec` (270 s).
+- Na een startjingle blijft het reclame tot de eindjingle, een nieuw nummer of `ads.blockSec` (330 s; tot v16 270 s).
+- **Meting 26-12 om 12:00** (v15 en v16 live naast elkaar, plus Whisper): reclame tot 11:58:06, nieuws 11:58:11 tot ~12:00:15,
+  reclame 12:00:31-12:05:05 (**274 s**, langste tot nu toe). Daarom in v17: nieuwsvenster vanaf -150 s (nieuws begint toch pas na
+  de eindjingle), langere `blockSec`, en laat geopend geen "Verkeer" tot de eindjingle klinkt. Android en nagebootste iPhone
+  gedroegen zich gelijk; jingles 90-97%. Om 11:00: blok tot 11:04:01, tussengeluiden kwamen weer niet voor.
 - **Einde van een nummer**: ziet de titelstream de titel verdwijnen, dan stopt "muziek" ~1 s na de
   wissel in plaats van ~15-20 s later (`sure` in `songsOf()`, `icy.tailSec`). Zonder titelstream: ruime marge zoals eerst.
 - **Begin van een nummer**: het geluid gaat ~20 s te vroeg hard, behalve als er herkende reclame loopt: dan pas
@@ -143,7 +148,7 @@ werd, en dat zat op 25-12 op Radio 2 **in geen van de 4 blokken** (max 46%; op 3
   en de startjingle zelf. **Leren** van reclames werkt alleen als er tussengeluiden zijn.
 
 ## iPhone (v16, klacht 26-12: "op mijn telefoon speelt ie de reclame gewoon af")
-De app was alleen voor Android gemaakt; de klacht kwam van iemand anders uit de groep (toestel toen onbekend).
+De app was alleen voor Android gemaakt; de klacht kwam van iemand anders, met een iPhone.
 - **Probleem**: op iOS (alle browsers draaien op WebKit) is `audio.volume` alleen-lezen, en `createMediaElementSource()` krijgt
   van een live Icecast-stream geen geluid (WebKit-bug 180696). Volume en herkenning doen dan niets, en de app merkte dat niet.
 - **Oplossing**: `speler.js` haalt de MP3 zelf op (`fetch`), pakt hem uit met mpg123 (WebAssembly) en plant het geluid in Web Audio.
