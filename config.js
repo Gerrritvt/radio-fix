@@ -8,9 +8,11 @@ window.RADIO_CONFIG = {
   // Programma en presentator (bovenin en tussen de nummers).
   programmeUrl: "https://www.nporadio2.nl/api/miniplayer/info?channel=npo-radio-2",
 
-  // Hoe vaak de tracklijst opgehaald wordt (ms), alleen tijdens afspelen. Met een unieke ?t= in
+  // Hoe vaak de tracklijst opgehaald wordt (ms) tijdens afspelen. Met een unieke ?t= in
   // de URL, zodat de CDN van NPO (15 s cache) niet tussen zit.
   pollMs: 3000,
+  // Zolang je nog niet op afspelen hebt getikt (en de pagina in beeld is): rustiger, ~5 kB per keer.
+  idlePollMs: 10000,
 
   // Titels meelezen uit de stream zelf (ICY), via de zuinige AAC-stream van 32 kbps
   // (~15 MB per uur extra). De titel wisselt precies als een nummer begint; de tracklijst
@@ -27,6 +29,8 @@ window.RADIO_CONFIG = {
   // van (begin + min) tot (eind + max): liever te lang hard dan iets missen.
   streamDelayMinSec: 4,
   streamDelayMaxSec: 32,
+  // Zo lang na startdatetime hoor je een nummer meestal echt beginnen. Alleen voor het feestje bij een favoriet.
+  heardAfterSec: 30,
   // Zoveel seconden na startdatetime begint een nummer minstens aan de live-kant (gemeten 25-12: 2 tot
   // 16 s). Voorzichtig op 0. Alleen gebruikt tijdens herkende reclame.
   trackLiveLagSec: 0,
@@ -87,6 +91,7 @@ window.RADIO_CONFIG = {
     // De groep: iedereen ziet dezelfde app met alle lijsten naast elkaar. Alleen voornamen (de repo is
     // openbaar). Iemand erbij: een regel toevoegen, de app maakt de rest vanzelf.
     // pos = posities in deze editie, missed = nummers die de lijst niet haalden.
+    // photo en colors (v18): wie een foto heeft, krijgt een feestje als zijn of haar favoriet begint (feest.js).
     people: [
       { name: "Gerrit",
         pos: [1898, 1749, 1144, 997, 902, 708, 676, 619, 613, 519, 489, 235, 223, 186, 161, 135, 94, 92, 69, 67, 58, 47, 44, 22, 19, 17, 9, 8, 3],
@@ -98,7 +103,7 @@ window.RADIO_CONFIG = {
           { artist: "Pink Floyd", title: "Have A Cigar (Albumversie)" },
           { artist: "Monolink, Artbat", title: "Return to Oz - Artbat Remix" },
         ] },
-      { name: "Golan",
+      { name: "Golan", photo: "fotos/golan.webp", colors: ["#ff9ad5", "#a45bff"],
         pos: [1827, 1738, 1221, 749, 745, 689, 586, 562, 549, 380, 379, 303, 293, 221, 175, 123, 87, 79, 73, 71, 55, 43, 38, 18, 15, 4],
         missed: [
           { artist: "Céline Dion", title: "That's The Way It Is" },
@@ -111,7 +116,7 @@ window.RADIO_CONFIG = {
           { artist: "Justice ft. Tame Impala, SZA", title: "Flower in a Hurricane" },
           { artist: "John Mayer", title: "You're Gonna Live Forever In Me" },
         ] },
-      { name: "Jur",
+      { name: "Jur", photo: "fotos/jur.webp", colors: ["#ffe27a", "#ff8a3d"],
         pos: [1863, 1696, 1564, 1221, 1112, 1064, 1061, 928, 873, 757, 732, 660, 650, 420, 397, 261, 254, 175, 133, 87, 77, 57, 54, 33],
         missed: [
           { artist: "Hoobastank", title: "The Reason" },
@@ -126,7 +131,7 @@ window.RADIO_CONFIG = {
           { artist: "Travis scott", title: "Burn" },
           { artist: "Carly Rae Jepsen", title: "Run away with me" },
         ] },
-      { name: "Ronald",
+      { name: "Ronald", photo: "fotos/ronald.webp", colors: ["#7df0d8", "#2b7bff"],
         pos: [1955, 1829, 1690, 1520, 1164, 958, 913, 825, 787, 777, 488, 484, 459, 354, 242, 133, 88, 64, 45, 43, 21, 4],
         missed: [
           { artist: "Coldplay", title: "Politik" },
@@ -147,5 +152,5 @@ window.RADIO_CONFIG = {
   },
 
   // Zelfde nummer als ?v= in index.html: voor de bestanden van de AudioWorklet.
-  assetVersion: 16,
+  assetVersion: 18,
 };
