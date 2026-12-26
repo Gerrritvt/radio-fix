@@ -577,6 +577,7 @@
   // de URL (de CDN geeft dan meteen de verse lijst), elke 3 s vragen, en bij een fout de oude
   // lijst houden (de tijden erin blijven kloppen).
   const trackMap = new Map();         // startdatetime -> nummer
+  let played = [];                    // alles wat NPO de laatste uren meldde, nieuwste eerst: alleen voor "Vorige nummers" (top2000.js)
   let newest = null;                  // nieuwste nummer dat NPO ooit meldde (blijft staan, ook na een uur; zie npoMissing)
   let tracksOkAt = 0;                 // laatste keer dat de tracklijst binnenkwam (klok van de telefoon)
   let tracksBusy = false;
@@ -594,6 +595,7 @@
       // Samenvoegen met wat we al hadden: soms geeft een server van NPO heel even een oudere lijst
       // (zonder het nieuwste nummer). Een nummer dat we gezien hebben blijft dus bekend; na een
       // uur vergeten we het.
+      const all = new Map(played.map((s) => [s.start, s]));
       for (const t of json.data || []) {
         if (!t.startdatetime || !t.enddatetime) continue;
         // Tijdens de Top 2000 zet NPO de positie voor de titel: "#1847: Dancing In The Street". In de
@@ -607,10 +609,12 @@
           nr: Number(nr) || 0,
         };
         trackMap.set(t.startdatetime, song);
+        all.set(song.start, song);
         if (!newest || song.start > newest.start) newest = song;
       }
       for (const [k, t] of trackMap) if (t.end < Date.now() - 3600e3) trackMap.delete(k);
       tracks = [...trackMap.values()].sort((a, b) => b.start - a.start);
+      played = [...all.values()].sort((a, b) => b.start - a.start).slice(0, 60);
       tracksOkAt = Date.now();
       if (tracksFailing) { tracksFailing = false; log("Tracklijst weer bereikbaar"); }
     } catch (err) {
@@ -1089,9 +1093,10 @@
     }
 
     // Voor top2000.js: alleen laten weten wat er speelt. Er komt niets terug.
+    const past = { played, heardAt: Date.now() - stallMs() };
     window.dispatchEvent(new CustomEvent("radiofix:now", { detail: guess
-      ? { playing, kind: "music", title: guess.title, artist: guess.artist, nr: guess.nr, inMs: 0, guess: true }
-      : { playing, kind: d.kind, title: now.title || "", artist: now.artist || "", nr: now.nr || 0, inMs: playing ? now.inMs || 0 : 0, guess: false } }));
+      ? { ...past, playing, kind: "music", title: guess.title, artist: guess.artist, nr: guess.nr, inMs: 0, guess: true }
+      : { ...past, playing, kind: d.kind, title: now.title || "", artist: now.artist || "", nr: now.nr || 0, inMs: playing ? now.inMs || 0 : 0, guess: false } }));
   }
   let lastMeta = "";
 

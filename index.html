@@ -11,7 +11,7 @@
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <!-- Alvast verbinden met NPO, zodat het nummer dat nu speelt er meteen staat. -->
   <link rel="preconnect" href="https://www.nporadio2.nl" crossorigin>
-  <link rel="stylesheet" href="style.css?v=19">
+  <link rel="stylesheet" href="style.css?v=20">
 </head>
 <body>
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -69,6 +69,12 @@
     <details class="card fold" id="about" hidden>
       <summary><span class="about-title">Over <span id="aboutName">dit nummer</span></span></summary>
       <div id="aboutBody" class="about-body"></div>
+    </details>
+
+    <details class="card fold" id="past" hidden>
+      <summary>Vorige nummers</summary>
+      <div id="pastList"></div>
+      <button id="pastMore" class="pill small" type="button" hidden>Meer nummers</button>
     </details>
 
     <section class="card mine" id="mine">
@@ -201,12 +207,12 @@
   </main>
 
   <audio id="audio" preload="none"></audio>
-  <script src="config.js?v=19"></script>
-  <script src="jingles.js?v=19"></script>
-  <script src="verhalen.js?v=19"></script>
-  <script src="feest.js?v=19"></script>
-  <script src="top2000.js?v=19"></script>
-  <script src="speler.js?v=19"></script>
-  <script src="app.js?v=19"></script>
+  <script src="config.js?v=20"></script>
+  <script src="jingles.js?v=20"></script>
+  <script src="verhalen.js?v=20"></script>
+  <script src="feest.js?v=20"></script>
+  <script src="top2000.js?v=20"></script>
+  <script src="speler.js?v=20"></script>
+  <script src="app.js?v=20"></script>
 </body>
 </html>
