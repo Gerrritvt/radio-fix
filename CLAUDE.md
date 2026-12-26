@@ -23,7 +23,7 @@ geef stappen voor mobiel (Chrome op Android, GitHub in de mobiele browser).
   het versienummer `?v=N` in `index.html` (8 plekken), `assetVersion` in `config.js`
   (voor de worklet-bestanden) **en** in `sw.js` (de `FILES`-lijst plus de `CACHE`-naam).
   GitHub Pages cachet 10 minuten. Zonder dit nummer laadde de telefoon de nieuwe HTML met
-  een oud script, en dan werkte niets meer. Huidige versie: **v20**.
+  een oud script, en dan werkte niets meer. Huidige versie: **v21**.
 - **Zelf vernieuwen (v19)**: komt de app terug in beeld, dan zoekt hij naar een nieuwe versie en herlaadt zodra de radio niet speelt
   (`renew()` onderin `app.js`, vergelijkt `assetVersion` met de cachenaam `radiofix-vN`). Tot v18 bleef een app op het startscherm
   de oude versie tonen tot hij echt opnieuw werd geopend. Herkennen: v17 en later zegt vóór het afspelen "Tik op afspelen om te
@@ -313,7 +313,9 @@ Overige onderdelen:
   het nummer voorbij is. Kozen er twee hetzelfde nummer, dan komen ze samen. `renderParty()` in `top2000.js` bepaalt wanneer:
   één keer per nummer, alleen met de pagina in beeld, en tijdens het luisteren pas als je het nummer echt hoort beginnen (`inMs` in
   `radiofix:now`; de kaart weet het nummer ~20 s eerder). Nog niet op afspelen getikt: meteen. Geen invloed op het geluid.
-  **Uitproberen** zonder te wachten: `?feest=jur` of `?feest=golan,ronald` achter de link.
+  **Uitproberen** zonder te wachten: `?feest=jur` of `?feest=golan,ronald` achter de link. Werkt één keer per link (v21): daarna haalt de app
+  het uit de link, en de kaart zegt "Voorbeeld van het feestje". Tot v20 stond er dan "★ Favoriet van Jur" en een verkeerde positie bij het
+  nummer dat echt speelde, bij elke keer vernieuwen opnieuw, ook als de app zichzelf bijwerkte (klacht 26-12).
   - **Foto's** (`fotos/<naam>.webp`, 560x700, doorzichtig): persoon losgeknipt (rembg, model `birefnet-portrait`, één foto per proces
     vanwege geheugen) op een cirkel in de kleuren uit `config.js` (midden 280,440, straal 250, witte rand 14), hoofd steekt erbovenuit.
     Anderen op de foto zijn weggehaald. Ze staan bewust niet in `FILES` van `sw.js`: ontbreekt er één, dan mislukt anders de hele

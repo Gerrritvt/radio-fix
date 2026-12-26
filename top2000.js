@@ -265,7 +265,7 @@
   }
 
   // ---------- nu ----------
-  let now = { playing: false, kind: "" }, current = null, shownKey = "", shownPos = 0;
+  let now = { playing: false, kind: "" }, current = null, shownKey = "", coverKey = "", shownPos = 0;
   function findSong(d, t = Date.now()) {
     const hit = byKey.get(keyOf(d.artist, d.title));
     if (hit) return hit;
@@ -273,23 +273,26 @@
     return d.nr && t > cfg.from && t < cfg.to ? byPos.get(d.nr) || null : null;
   }
   function renderNow() {
-    const real = now.kind === "music" ? findSong(now) : null, song = demo || real;   // demo: alleen de kaart en het feestje, de lijsten blijven kloppen
-    const key = song ? song.key : "", fans = fansOf(song);
+    const real = now.kind === "music" ? findSong(now) : null, fans = fansOf(real);
+    const key = demo ? "voorbeeld" : real ? real.key : "", cover = real ? real.key : "";
     shownPos = real ? real.pos : 0;
     if (real && !now.guess && Date.now() > cfg.from && Date.now() < cfg.to) reached = Math.min(reached, real.pos);
     if (key !== shownKey) {
       shownKey = key;
       $("hero").classList.toggle("fav", fans.length > 0);
-      $("t2k").hidden = !song;
+      $("t2k").hidden = !key;
+      $("t2k").classList.remove("has-pics");
+      // Een voorbeeld (?feest=...) gaat over een ander nummer dan er speelt: daar hoort geen favoriet of positie bij.
+      $("t2k").replaceChildren(demo ? el("div", "t2k-tags", el("span", "fav-badge", "Voorbeeld van het feestje"))
+        : real ? el("div", "t2k-tags", fans.length > 0 && el("span", "fav-badge", `★ Favoriet van ${names(fans)}`), el("span", "nr", `Nr. ${real.pos}`), trend(real), real.year && el("span", "yr", String(real.year))) : "");
+    }
+    if (cover !== coverKey) {
+      coverKey = cover;
       const img = $("cover");
       img.hidden = true;
-      if (song) {
-        $("t2k").classList.remove("has-pics");
-        $("t2k").replaceChildren(el("div", "t2k-tags", fans.length > 0 && el("span", "fav-badge", `★ Favoriet van ${names(fans)}`), el("span", "nr", `Nr. ${song.pos}`), trend(song), song.year && el("span", "yr", String(song.year))));
-        if (/^https:\/\//.test(song.cover)) img.src = song.cover.replace("width=500&height=500", "width=200&height=200");
-      }
+      if (real && /^https:\/\//.test(real.cover)) img.src = real.cover.replace("width=500&height=500", "width=200&height=200");
     }
-    renderParty(song, fans);
+    renderParty(demo || real);
     // Tijdens de praatjes blijft de info over het laatste nummer staan.
     if (real && real !== current) {
       current = real;
@@ -303,7 +306,7 @@
   // kaart, tot het nummer voorbij is. Eén keer per nummer, op het moment dat je het echt hoort beginnen (de kaart weet
   // het ~20 s eerder), en pas als de pagina in beeld is. Zonder feest.js gebeurt er gewoon niets.
   let partyKey = "", partyDone = false;
-  function renderParty(song, fans) {
+  function renderParty(song) {
     const feest = window.RadioFeest;
     if (!feest) return;
     const key = song ? song.key : "";
@@ -314,11 +317,17 @@
     const mini = el("div", "fav-pics", ...who.map(feest.face));
     $("t2k").classList.add("has-pics");
     $("t2k").prepend(mini);
-    feest.show({ people: who, names: fans.join(" & "), title: song.title, artist: song.artist, pos: song.pos, mini });
+    feest.show({ people: who, names: fansOf(song).join(" & "), example: !!demo, title: song.title, artist: song.artist, pos: song.pos, mini });
   }
-  // Uitproberen zonder te wachten op een favoriet: ?feest=jur of ?feest=golan,ronald achter de link.
+  // Uitproberen zonder te wachten op een favoriet: ?feest=jur of ?feest=golan,ronald achter de link. Werkt één keer: daarna
+  // gaat het uit de link, anders kwam het voorbeeld terug bij elke keer vernieuwen (ook als de app zichzelf bijwerkt).
   let demo = null;
   let demoFor = (new URLSearchParams(location.search).get("feest") || "").toLowerCase().split(",").filter(Boolean);
+  if (demoFor.length) {
+    const link = new URL(location.href);
+    link.searchParams.delete("feest");
+    history.replaceState(history.state, "", link);
+  }
   function startDemo() {
     if (!demoFor.length || !songs.length) return;
     const has = (s) => { const f = facesOf(s).map((p) => p.name.toLowerCase()); return f.length === demoFor.length && demoFor.every((n) => f.includes(n)); };
@@ -327,7 +336,7 @@
     if (demo) setTimeout(() => { demo = null; renderAll(); }, 20000);
   }
 
-  $("cover").addEventListener("load", () => { $("cover").hidden = !shownKey; });
+  $("cover").addEventListener("load", () => { $("cover").hidden = !coverKey; });
   $("cover").addEventListener("error", () => { $("cover").hidden = true; });
   $("about").addEventListener("toggle", () => { if ($("about").open && current) fillAbout($("aboutBody"), current); });
 
