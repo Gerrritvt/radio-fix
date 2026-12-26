@@ -271,6 +271,10 @@ details[open] > summary::after { transform: translateY(2px) rotate(-135deg); }
 .years > summary { color: var(--muted); font-size: .82rem; padding: 6px 0; text-decoration: underline; text-underline-offset: 3px; }
 .years p { color: var(--muted); font-size: .82rem; }
 
+.mine-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 36px; }
+.mine-head .pill.small { flex: none; margin: 0; }
+.who { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 12px 0 6px; }
+.mine-other > summary { color: var(--muted); font-size: .88rem; padding: 10px 0; text-decoration: underline; text-underline-offset: 3px; }
 .mine-note { margin: 8px 0 0; color: var(--ok); font-size: .88rem; }
 .next { margin: 12px 0 14px; }
 .next p { margin: 0; }

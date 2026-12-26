@@ -82,28 +82,68 @@ window.RADIO_CONFIG = {
     to: Date.parse("2027-01-01T01:00:00+01:00"),
     refreshHours: 6,
     doneAfterMin: 12,
-    // De lijst die standaard in "Jouw Top 2000" staat (op verzoek van de gebruiker vast in de app).
+    // De groep: iedereen kiest op zijn eigen telefoon wie hij is en ziet dan dezelfde app, met zijn eigen
+    // lijst als "Jouw" en de rest als vrienden. Alleen voornamen (de repo is openbaar).
     // pos = posities in deze editie, missed = nummers die de lijst niet haalden.
-    mine: {
-      name: "Gerrit",
-      pos: [1898, 1749, 1144, 997, 902, 708, 676, 619, 613, 519, 489, 235, 223, 186, 161, 135, 94, 92, 69, 67, 58, 47, 44, 22, 19, 17, 9, 8, 3],
-      missed: [
-        { artist: "Coldplay", title: "Coloratura" },
-        { artist: "Monolink, Artbat", title: "Return to Oz (Artbat Remix)" },
-        { artist: "Pink Floyd", title: "Have A Cigar" },
-        { artist: "Rod Stewart", title: "Forever Young" },
-        { artist: "Tame Impala", title: "Cause I'm A Man" },
-        { artist: "The Teskey Brothers", title: "Rain" },
-      ],
-    },
-    // Lijstjes van vrienden (op verzoek van de gebruiker, alleen voornamen): posities in deze editie.
-    friends: [
-      { name: "Golan", pos: [1827, 1738, 1221, 749, 745, 689, 586, 562, 549, 380, 379, 303, 293, 221, 175, 123, 87, 79, 73, 71, 55, 43, 38, 18, 15, 4] },
-      { name: "Ronald", pos: [1955, 1829, 1690, 1520, 1164, 958, 913, 825, 787, 777, 488, 484, 459, 354, 242, 133, 88, 64, 45, 43, 21, 4] },
-      { name: "Jur", pos: [1863, 1696, 1564, 1221, 1112, 1064, 1061, 928, 873, 757, 732, 660, 650, 420, 397, 261, 254, 175, 133, 87, 77, 57, 54, 33] },
+    people: [
+      { name: "Gerrit",
+        pos: [1898, 1749, 1144, 997, 902, 708, 676, 619, 613, 519, 489, 235, 223, 186, 161, 135, 94, 92, 69, 67, 58, 47, 44, 22, 19, 17, 9, 8, 3],
+        missed: [
+          { artist: "Tame Impala", title: "Cause I'm A Man" },
+          { artist: "Coldplay", title: "Coloratura" },
+          { artist: "The Teskey Brothers", title: "Rain" },
+          { artist: "Rod Stewart", title: "Forever Young" },
+          { artist: "Pink Floyd", title: "Have A Cigar (Albumversie)" },
+          { artist: "Monolink, Artbat", title: "Return to Oz - Artbat Remix" },
+        ] },
+      { name: "Golan",
+        pos: [1827, 1738, 1221, 749, 745, 689, 586, 562, 549, 380, 379, 303, 293, 221, 175, 123, 87, 79, 73, 71, 55, 43, 38, 18, 15, 4],
+        missed: [
+          { artist: "Céline Dion", title: "That's The Way It Is" },
+          { artist: "Coldplay", title: "The Hardest Part" },
+          { artist: "Robbie Williams", title: "Something Beautiful" },
+          { artist: "Sam Cooke", title: "Wonderful World" },
+          { artist: "Snelle & Ronnie Flex", title: "in De Schuur" },
+          { artist: "Shakira, Burna Boy", title: "Dai Dai" },
+          { artist: "Ralf Poelman", title: "Het gras van het Noorderplantsoen" },
+          { artist: "Justice ft. Tame Impala, SZA", title: "Flower in a Hurricane" },
+          { artist: "John Mayer", title: "You're Gonna Live Forever In Me" },
+        ] },
+      { name: "Jur",
+        pos: [1863, 1696, 1564, 1221, 1112, 1064, 1061, 928, 873, 757, 732, 660, 650, 420, 397, 261, 254, 175, 133, 87, 77, 57, 54, 33],
+        missed: [
+          { artist: "Hoobastank", title: "The Reason" },
+          { artist: "Take That", title: "Patience" },
+          { artist: "OneRepublic", title: "Apologize (Timbaland Version)" },
+          { artist: "Enrique Iglesias ft. Wisin", title: "Duele El Corazon" },
+          { artist: "Elderbrook", title: "Inner light" },
+          { artist: "Justice", title: "Flower in a Hurricane" },
+          { artist: "Iñigo quintero", title: "Si no estás" },
+          { artist: "Justin bieber", title: "Beauty and a beat" },
+          { artist: "Katy Perry", title: "The one that got away" },
+          { artist: "Travis scott", title: "Burn" },
+          { artist: "Carly Rae Jepsen", title: "Run away with me" },
+        ] },
+      { name: "Ronald",
+        pos: [1955, 1829, 1690, 1520, 1164, 958, 913, 825, 787, 777, 488, 484, 459, 354, 242, 133, 88, 64, 45, 43, 21, 4],
+        missed: [
+          { artist: "Coldplay", title: "Politik" },
+          { artist: "Laura Pausini", title: "Strani Amori" },
+          { artist: "Madonna", title: "Who's That Girl?" },
+          { artist: "Enrique Iglesias", title: "Do You Know? (The Ping Pong Song)" },
+          { artist: "Justin Bieber", title: "Love Yourself" },
+          { artist: "Kelly Clarkson", title: "Since U Been Gone" },
+          { artist: "Polarkreis 18", title: "Allein Allein" },
+          { artist: "Belinda Carlisle", title: "Heaven Is A Place On Earth" },
+          { artist: "Katy Perry", title: "Firework" },
+          { artist: "Tatu", title: "All The Things She Said" },
+          { artist: "Worakls", title: "Salzburg" },
+          { artist: "Andrea Bocelli", title: "Fall on me" },
+          { artist: "Rüfüs du Sol", title: "Innerbloom" },
+        ] },
     ],
   },
 
   // Zelfde nummer als ?v= in index.html: voor de bestanden van de AudioWorklet.
-  assetVersion: 14,
+  assetVersion: 15,
 };

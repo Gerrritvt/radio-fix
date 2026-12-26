@@ -30,7 +30,7 @@ function check(name, got, want) {
   await context.route("**/icecast.omroep.nl/radio2-sb-aac**", (r) => r.abort());
   // Voorbeeldvrienden in plaats van de echte uit config.js (17-20 staan in de nep-lijst).
   await context.route("**/config.js*", (r) => r.fulfill({ status: 200, contentType: "text/javascript",
-    body: fs.readFileSync(require("path").join(__dirname, "../config.js"), "utf8") + '\nwindow.RADIO_CONFIG.top2000.friends = [{ name: "Anna", pos: [20, 18, 17] }, { name: "Bram", pos: [18, 19] }];' }));
+    body: fs.readFileSync(require("path").join(__dirname, "../config.js"), "utf8") + '\nwindow.RADIO_CONFIG.top2000.people = [{ name: "Anna", pos: [20, 18, 17], missed: [] }, { name: "Bram", pos: [18, 19], missed: [] }];' }));
   await context.route("**/www.nporadio2.nl/api/**", (r) => {
     const u = r.request().url(), ok = (o) => r.fulfill({ status: 200, headers: J, body: JSON.stringify(o) });
     if (u.includes("/api/tracks")) return ok(tracks);
@@ -49,15 +49,30 @@ function check(name, got, want) {
       set(v) { real.set.call(this, v); },
     });
   });
-  // Eerst: de vaste lijst uit config.js staat er vanzelf.
+  // Eerst met de echte namen uit config.js: niets gekozen, daarna voor iedereen precies hetzelfde.
   const first = await context.newPage();
+  await first.route("**/config.js*", (r) => r.continue());
   await first.clock.install({ time: at("11:59:00") });
   await first.goto("http://localhost:8123/");
   await first.waitForTimeout(300); await first.clock.runFor(1500);
-  check("vaste lijst staat er vanzelf", String(await first.evaluate(() => document.getElementById("mineSetup").hidden && !document.getElementById("mineFold").hidden)), "true");
+  const seen = (id) => first.evaluate((i) => { const e = document.getElementById(i); return e.checkVisibility() ? e.innerText.replace(/\s+/g, " ").trim() : "(verborgen)"; }, id);
+  const group = await first.evaluate(() => window.RADIO_CONFIG.top2000.people.map((p) => p.name));
+  check("niets gekozen: wie ben jij", await seen("mine"), /^Top 2000 Wie ben jij\?.*Volgende nummers.*Alle nummers/);
+  check("niets gekozen: geen eigen lijst", await seen("nextUp"), "(verborgen)");
+  check("iedereen staat erbij", await seen("whoList"), group.join(" "));
+  for (const name of group) {
+    if (!(await first.isVisible("#whoList"))) await first.click("#whoBtn");
+    await first.click(`#whoList button:text-is("${name}")`);
+    await first.reload(); await first.waitForTimeout(200); await first.clock.runFor(1500);
+    check(`${name}: bewaard, zelfde scherm`, await seen("mine"), new RegExp(`^Jouw Top 2000 ${name} · wissel .*Volgende van je vrienden.*Jouw nummers.*Nummers van je vrienden.*Jouw statistieken`));
+    check(`${name}: vrienden zijn de anderen`, (await first.evaluate(() => [...document.querySelectorAll(".friend-name")].map((e) => e.textContent).join(" "))), group.filter((n) => n !== name).join(" "));
+  }
+  // Iemand die zijn eigen lijst al geplakt had (v11), wordt herkend en is niet ook zijn eigen vriend.
+  await first.evaluate(() => { const p = window.RADIO_CONFIG.top2000.people[1]; localStorage.clear(); localStorage.setItem("radiofix.mijntop", JSON.stringify({ edition: "2026-12-25", pos: p.pos, missed: [] })); });
+  await first.reload(); await first.waitForTimeout(200); await first.clock.runFor(1500);
+  check("oude geplakte lijst herkend", await seen("whoBtn"), `${group[1]} · wissel`);
+  await first.evaluate(() => localStorage.clear());
   await first.close();
-  // De rest van de test gebruikt een eigen voorbeeldlijst: begin alsof de vaste lijst gewist is.
-  await context.addInitScript(() => { if (!localStorage.getItem("radiofix.mijntop")) localStorage.setItem("radiofix.mijntop", JSON.stringify({ edition: "2026-12-25", none: true })); });
 
   const page = await context.newPage();
   page.on("pageerror", (e) => { fails++; console.log("pageerror:", e.message); });
@@ -73,7 +88,8 @@ function check(name, got, want) {
   await page.clock.install({ time: at("11:59:00") });
   await page.goto("http://localhost:8123/");
   await page.clock.runFor(1500);
-  check("zonder lijst: uitleg", await text("mine"), /nog niet op deze telefoon/);
+  check("zonder lijst: uitleg", await text("mine"), /Wie ben jij\?/);
+  await page.click(".mine-other > summary");
   await page.fill("#minePaste", "Hallo daar"); await page.click("#mineSave");
   check("plakken zonder nummers", await text("mineNote"), /geen nummers/);
   await page.fill("#minePaste", "Hallo,\nABBA\nDancing Queen\nNummer 19\n26 dec.\n12:00 - 13:00\nVierde\nSlot\nNummer 16\nHelaas hebben deze favorieten van jou het niet gered:\nIemand\nGemist nummer\nDe uitzending van de Top 2000 begint");
@@ -120,7 +136,7 @@ function check(name, got, want) {
   check("vrienden: nu bezig", await text("friendsNext"), /Anna I Would Die 4 U .* nu Bram I Would Die 4 U .* nu/);
   await page.evaluate(() => { for (const d of document.querySelectorAll("#mine details.sub")) d.open = true; });
   await page.waitForTimeout(300);
-  check("vriendenlijst met namen", await text("friendsList"), /Anna, Bram en Gerrit/);
+  check("vriendenlijst met namen", await text("friendsList"), /Anna, Bram en jij/);
   check("eigen lijst: ook van", await text("mineList"), /Ook van Anna en Bram/);
   check("statistieken", await text("mineStats"), /4 van 6 haalden de lijst.*1 gestegen · 1 gedaald · 1 gelijk · 1 nieuw.*Gemist nummer/);
 
@@ -134,12 +150,18 @@ function check(name, got, want) {
   chartDown = false;
   await goTo("12:11:20");
   check("lijst terug: vanzelf opnieuw", await text("mineCount"), /van 4 geweest/);
-  await page.evaluate(() => { document.getElementById("statsFold").open = true; });
-  await page.click("#mineForget"); await page.click("#mineForget");
-  check("wissen", await text("mine"), /nog niet op deze telefoon/);
-  check("wissen: vrienden blijven", await text("friendsNext"), /Anna/);
+  // Wisselen: van de eigen lijst naar Bram en terug.
+  check("knop bij eigen lijst", await text("whoBtn"), "Eigen lijst · wissel");
+  await page.click("#whoBtn");
+  check("eigen lijst staat bij de keuzes", await text("whoList"), "Anna Bram Eigen lijst");
+  await page.click('#whoList button:text-is("Bram")');
+  check("Bram: eigen lijst", await text("mineCount"), /van 2 geweest/);
+  check("Bram: alleen Anna is vriend", await text("friendsNext"), /^Volgende van je vrienden Anna (?!.*Bram)/);
+  check("Bram: keuze weer dicht", await text("whoList"), "(verborgen)");
   await page.reload(); await page.clock.runFor(1500);
-  check("gewist blijft gewist", await text("mine"), /nog niet op deze telefoon/);
+  check("Bram: bewaard", await text("whoBtn"), "Bram · wissel");
+  await page.click("#whoBtn"); await page.click('#whoList button:text-is("Eigen lijst")');
+  check("terug naar eigen lijst", await text("mineCount"), /van 4 geweest/);
 
   console.log(fails ? `\n${fails} FOUT(EN)` : "\nAlles goed");
   await browser.close();
