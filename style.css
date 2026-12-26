@@ -279,6 +279,15 @@ details[open] > summary::after { transform: translateY(2px) rotate(-135deg); }
 .next .next-title { font-size: 1.2rem; font-weight: 700; line-height: 1.25; margin-top: 2px; }
 .next-artist { color: var(--muted); font-size: .92rem; }
 .next .next-time { margin-top: 6px; font-size: .95rem; }
+.friends { border-top: 1px solid var(--line); padding: 12px 0 8px; }
+.friends .next-label { margin: 0 0 4px; }
+.friend { display: flex; align-items: baseline; gap: 10px; padding: 5px 0; font-size: .92rem; }
+.friend-name { flex: none; width: 58px; font-weight: 600; }
+.friend-song { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.friend-song small { display: block; color: var(--muted); font-size: .82rem; }
+.friend-time { flex: none; color: var(--muted); font-size: .85rem; font-variant-numeric: tabular-nums; }
+.friend.is-nu .friend-name, .friend.is-nu .friend-time { color: #ffd34d; }
+.row-text .row-who { color: #ffd34d; }
 .sub { border-top: 1px solid var(--line); }
 .sub > summary { display: flex; align-items: center; gap: 10px; padding: 14px 2px; font-weight: 600; }
 .sub > summary > span { flex: 1; }
