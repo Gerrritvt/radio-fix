@@ -25,9 +25,11 @@
   const stories = new Map((window.TOP2000_VERHALEN || []).map(([a, t, year, text]) => [keyOf(a, t), { year, text }]));
 
   // ---------- de groep ----------
-  const people = (cfg.people || []).map((p) => ({ name: p.name, pos: [...p.pos].sort((a, b) => b - a), missed: p.missed || [] }));
+  const people = (cfg.people || []).map((p) => ({ name: p.name, pos: [...p.pos].sort((a, b) => b - a), missed: p.missed || [],
+    photo: p.photo && `${p.photo}?v=${window.RADIO_CONFIG.assetVersion}`, colors: p.colors || ["#ffd34d", "#ff5a36"] }));
   const everyone = [...new Set(people.flatMap((p) => p.pos))].sort((a, b) => b - a);
   const fansOf = (s) => (s ? people.filter((p) => p.pos.includes(s.pos)).map((p) => p.name) : []);
+  const facesOf = (s) => (s ? people.filter((p) => p.photo && p.pos.includes(s.pos)) : []);
   const names = (list) => (list.length > 1 ? `${list.slice(0, -1).join(", ")} en ${list[list.length - 1]}` : list[0] || "");
   const songsAt = (pos) => pos.map((p) => byPos.get(p)).filter(Boolean);
 
@@ -270,10 +272,10 @@
     return d.nr && t > cfg.from && t < cfg.to ? byPos.get(d.nr) || null : null;
   }
   function renderNow() {
-    const song = findSong(now);
+    const real = findSong(now), song = demo || real;   // demo: alleen de kaart en het feestje, de lijsten blijven kloppen
     const key = song ? song.key : "", fans = fansOf(song);
-    shownPos = song ? song.pos : 0;
-    if (song && Date.now() > cfg.from && Date.now() < cfg.to) reached = Math.min(reached, song.pos);
+    shownPos = real ? real.pos : 0;
+    if (real && Date.now() > cfg.from && Date.now() < cfg.to) reached = Math.min(reached, real.pos);
     if (key !== shownKey) {
       shownKey = key;
       $("hero").classList.toggle("fav", fans.length > 0);
@@ -281,19 +283,49 @@
       const img = $("cover");
       img.hidden = true;
       if (song) {
-        $("t2k").replaceChildren(...[fans.length > 0 && el("span", "fav-badge", `★ Favoriet van ${names(fans)}`), el("span", "nr", `Nr. ${song.pos}`), trend(song), song.year && el("span", "yr", String(song.year))].filter(Boolean));
+        $("t2k").classList.remove("has-pics");
+        $("t2k").replaceChildren(el("div", "t2k-tags", fans.length > 0 && el("span", "fav-badge", `★ Favoriet van ${names(fans)}`), el("span", "nr", `Nr. ${song.pos}`), trend(song), song.year && el("span", "yr", String(song.year))));
         if (/^https:\/\//.test(song.cover)) img.src = song.cover.replace("width=500&height=500", "width=200&height=200");
       }
     }
+    renderParty(song, fans);
     // Tijdens de praatjes blijft de info over het laatste nummer staan.
-    if (song && song !== current) {
-      current = song;
+    if (real && real !== current) {
+      current = real;
       $("about").hidden = false;
-      $("aboutName").textContent = song.title;
-      if ($("about").open) fillAbout($("aboutBody"), song);
+      $("aboutName").textContent = real.title;
+      if ($("about").open) fillAbout($("aboutBody"), real);
       else delete $("aboutBody").dataset.key;
     }
   }
+  // Feestje (v18): begint er een favoriet van iemand met een foto, dan komt die groot in beeld en daarna klein in de
+  // kaart, tot het nummer voorbij is. Eén keer per nummer, op het moment dat je het echt hoort beginnen (de kaart weet
+  // het ~20 s eerder), en pas als de pagina in beeld is. Zonder feest.js gebeurt er gewoon niets.
+  let partyKey = "", partyDone = false;
+  function renderParty(song, fans) {
+    const feest = window.RadioFeest;
+    if (!feest) return;
+    const key = song ? song.key : "";
+    if (key !== partyKey) { partyKey = key; partyDone = false; feest.stop(); }
+    const who = facesOf(song);
+    if (partyDone || !who.length || document.visibilityState !== "visible" || (!demo && now.inMs > 0)) return;
+    partyDone = true;
+    const mini = el("div", "fav-pics", ...who.map(feest.face));
+    $("t2k").classList.add("has-pics");
+    $("t2k").prepend(mini);
+    feest.show({ people: who, names: fans.join(" & "), title: song.title, artist: song.artist, pos: song.pos, mini });
+  }
+  // Uitproberen zonder te wachten op een favoriet: ?feest=jur of ?feest=golan,ronald achter de link.
+  let demo = null;
+  let demoFor = (new URLSearchParams(location.search).get("feest") || "").toLowerCase().split(",").filter(Boolean);
+  function startDemo() {
+    if (!demoFor.length || !songs.length) return;
+    const has = (s) => { const f = facesOf(s).map((p) => p.name.toLowerCase()); return f.length === demoFor.length && demoFor.every((n) => f.includes(n)); };
+    demo = songsAt(everyone).find(has) || null;
+    demoFor = [];
+    if (demo) setTimeout(() => { demo = null; renderAll(); }, 20000);
+  }
+
   $("cover").addEventListener("load", () => { $("cover").hidden = !shownKey; });
   $("cover").addEventListener("error", () => { $("cover").hidden = true; });
   $("about").addEventListener("toggle", () => { if ($("about").open && current) fillAbout($("aboutBody"), current); });
@@ -424,7 +456,7 @@
   }
 
   // ---------- aan de slag ----------
-  function renderAll() { renderNow(); renderGroup(); }
+  function renderAll() { startDemo(); renderNow(); renderGroup(); }
   window.addEventListener("radiofix:now", (e) => {
     now = e.detail;
     renderAll();

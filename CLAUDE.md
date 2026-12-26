@@ -19,11 +19,11 @@ geef stappen voor mobiel (Chrome op Android, GitHub in de mobiele browser).
 - App: https://gerrritvt.github.io/radio-fix/ (GitHub Pages, branch `main`, root).
 - Pushen naar `main` = deployen (duurt ongeveer 1 minuut). Deploy-status:
   `gh api repos/Gerrritvt/radio-fix/actions/runs --jq '.workflow_runs[0]'`
-- **Na elke wijziging aan app.js, config.js, style.css, jingles.js, verhalen.js, top2000.js, speler.js of detector-*.js:** verhoog
-  het versienummer `?v=N` in `index.html` (7 plekken), `assetVersion` in `config.js`
+- **Na elke wijziging aan app.js, config.js, style.css, jingles.js, verhalen.js, top2000.js, feest.js, speler.js of detector-*.js:** verhoog
+  het versienummer `?v=N` in `index.html` (8 plekken), `assetVersion` in `config.js`
   (voor de worklet-bestanden) **en** in `sw.js` (de `FILES`-lijst plus de `CACHE`-naam).
   GitHub Pages cachet 10 minuten. Zonder dit nummer laadde de telefoon de nieuwe HTML met
-  een oud script, en dan werkte niets meer. Huidige versie: **v17**.
+  een oud script, en dan werkte niets meer. Huidige versie: **v18**.
 - **Pushen vanuit Claude Code cloud**: alleen naar de eigen `claude/...`-werkbranch. Een push naar
   `main` of een andere branch wordt door de omgeving geweigerd (403). Live zetten gaat dus via
   een pull request die de gebruiker op de telefoon merget (GitHub in de mobiele browser).
@@ -77,6 +77,8 @@ geef stappen voor mobiel (Chrome op Android, GitHub in de mobiele browser).
 - `verhalen.js` (v11): korte, zelfgeschreven verhalen `[artiest, titel, jaar, verhaal]`. Geen teksten van NPO
   overnemen.
 - `tools/e2e-top2000.js` (v11, nepklok; v17: ook het nummer vóór het afspelen): moet "Alles goed" geven.
+- `feest.js` (v18): feestje bij een favoriet, zie "Feestje" hieronder. `tools/e2e-feest.js` (nepklok, moet "Alles goed" geven) en
+  `tools/feest-filmpje.js` (filmpje beeld voor beeld).
 - `sw.js`: service worker. Network-first met `cache: "no-cache"`; de stream en de NPO-API
   worden nooit gecachet.
 - `manifest.webmanifest` en `icons/`: maken de app installeerbaar ("Toevoegen aan startscherm").
@@ -288,6 +290,16 @@ Overige onderdelen:
   van Gerrit, Golan, Jur en Ronald, gelijkwaardig naast elkaar. **Geen** keuze "wie ben jij", geen inlog, geen lijst per
   telefoon: ook wie geen lijst heeft gedeeld (bijv. een oom) ziet precies hetzelfde. Geef niemand een voorkeursplek in
   tekst of code ("jouw", "je vrienden"). Oude sleutel `radiofix.mijntop` en links met `#mijntop=` worden genegeerd.
+- **Feestje (v18, wens van de gebruiker)**: begint er een favoriet van iemand met een `photo` (Jur, Golan, Ronald), dan komt die foto
+  groot in beeld met confetti (`feest.js`, ~4,6 s, tikken = meteen klein), vliegt naar de "Nu"-kaart en blijft daar klein staan tot
+  het nummer voorbij is. Kozen er twee hetzelfde nummer, dan komen ze samen. `renderParty()` in `top2000.js` bepaalt wanneer:
+  één keer per nummer, alleen met de pagina in beeld, en tijdens het luisteren pas als je het nummer echt hoort beginnen (`inMs` in
+  `radiofix:now`; de kaart weet het nummer ~20 s eerder). Nog niet op afspelen getikt: meteen. Geen invloed op het geluid.
+  **Uitproberen** zonder te wachten: `?feest=jur` of `?feest=golan,ronald` achter de link.
+  - **Foto's** (`fotos/<naam>.webp`, 560x700, doorzichtig): persoon losgeknipt (rembg, model `birefnet-portrait`, één foto per proces
+    vanwege geheugen) op een cirkel in de kleuren uit `config.js` (midden 280,440, straal 250, witte rand 14), hoofd steekt erbovenuit.
+    Anderen op de foto zijn weggehaald. Ze staan bewust niet in `FILES` van `sw.js`: ontbreekt er één, dan mislukt anders de hele
+    installatie. Foto niet te laden: eerste letter op een gekleurde cirkel. De repo is openbaar: alleen foto's toevoegen met akkoord.
 - **Lijsten**: `top2000.people` in `config.js` (`{name, pos, missed}`), alleen voornamen (de repo is openbaar: geen
   achternaam, mailadres, mail of link naar de stemlijst erbij zetten). Iemand erbij = een regel toevoegen; de rij "Per
   persoon", de uitklapper met statistieken en de badge komen vanzelf.

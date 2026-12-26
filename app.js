@@ -786,12 +786,18 @@
     const soon = (cfg.bufferLagSec - leadSec) * 1000;
     const trackStart = (t) => t.start + (inAds ? cfg.trackLiveLagSec * 1000 + soon : cfg.streamDelayMinSec * 1000 - m);
     const t = tracks.find((t) => heard >= trackStart(t) && heard <= trackEnd(t));
-    if (t) return { kind: "music", title: t.title, artist: t.artist, nr: t.nr, key: songKey(t.artist, t.title), src: "tracklijst" };
+    // Over hoeveel ms hoor je het begin echt? Alleen voor het feestje bij een favoriet (top2000.js), niet voor het volume.
+    const inMs = (x) => Math.max(0, x.start + cfg.bufferLagSec * 1000 + startupMs - heard);
+    if (t) {
+      const key = songKey(t.artist, t.title), s = songs.find((s) => songKey(s.artist, s.title) === key);
+      return { kind: "music", title: t.title, artist: t.artist, nr: t.nr, key, src: "tracklijst",
+        inMs: s ? inMs(s) : Math.max(0, t.start + cfg.heardAfterSec * 1000 - heard) };
+    }
     // Volgens de stream zelf: vanaf het moment dat de titel wisselt (dat hoor je pas ~22 s
     // later) tot het eind plus de buffer.
     const s = songs.find((s) =>
       heard >= s.start + (inAds ? soon : -m) && heard <= s.end + (s.sure && icyLive() ? tail : lagMaxSec * 1000 + m));
-    if (s) return { kind: "music", title: s.title, artist: s.artist, key: songKey(s.artist, s.title), src: "stream" };
+    if (s) return { kind: "music", title: s.title, artist: s.artist, key: songKey(s.artist, s.title), src: "stream", inMs: inMs(s) };
     return { kind: "dj", title: "", artist: "" };
   }
 
@@ -1046,7 +1052,7 @@
     }
 
     // Voor top2000.js: alleen laten weten wat er speelt. Er komt niets terug.
-    window.dispatchEvent(new CustomEvent("radiofix:now", { detail: { playing, kind: d.kind, title: now.title || "", artist: now.artist || "", nr: now.nr || 0 } }));
+    window.dispatchEvent(new CustomEvent("radiofix:now", { detail: { playing, kind: d.kind, title: now.title || "", artist: now.artist || "", nr: now.nr || 0, inMs: playing ? now.inMs || 0 : 0 } }));
   }
   let lastMeta = "";
 
