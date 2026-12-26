@@ -66,7 +66,7 @@ geef stappen voor mobiel (Chrome op Android, GitHub in de mobiele browser).
   `analyse/` (opnemen, uitschrijven met Whisper, herhalingen zoeken, vingerafdrukken maken; zie
   `tools/analyse/LEESMIJ.md`).
 - `top2000.js` (v11): info over het nummer dat speelt (hoes, positie, stijger/daler, verhaal, verloop
-  sinds 1999) en "Jouw Top 2000" (aftellen, lijst, statistieken). **Los van het geluid**: luistert alleen
+  sinds 1999) en "Onze Top 2000" (aftellen, lijst, statistieken per persoon). **Los van het geluid**: luistert alleen
   naar het event `radiofix:now` dat `update()` in `app.js` verstuurt, en stuurt niets terug. De
   gebruiker wil dat de hoofdfunctie (hard/zacht) hierdoor niet verandert. Zie "Top 2000" hieronder.
 - `verhalen.js` (v11): korte, zelfgeschreven verhalen `[artiest, titel, jaar, verhaal]`. Geen teksten van NPO
@@ -255,14 +255,13 @@ Overige onderdelen:
     (`herhalingen.py` rond 16:31:30, 17:02:50, 17:04:34 en 17:05:46).
 
 ## Top 2000 (v11, gemeten op 25-12-2026)
-- **Voor de hele groep** (v15, wens van de gebruiker): de app is niet van één persoon. Gerrit, Golan, Jur en Ronald
-  krijgen precies hetzelfde: iedereen kiest op zijn eigen telefoon "Wie ben jij?" (`localStorage` `radiofix.wie`), ziet
-  zijn eigen lijst als "Jouw Top 2000" en de anderen als vrienden. Geef niemand een voorkeursplek in tekst of code.
-  Niets gekozen: "Volgende nummers" van alle vier. Wisselen kan met de knop "<naam> · wissel".
+- **Voor iedereen hetzelfde scherm** (v15, uitdrukkelijke wens van de gebruiker): "Onze Top 2000" met de favorieten
+  van Gerrit, Golan, Jur en Ronald, gelijkwaardig naast elkaar. **Geen** keuze "wie ben jij", geen inlog, geen lijst per
+  telefoon: ook wie geen lijst heeft gedeeld (bijv. een oom) ziet precies hetzelfde. Geef niemand een voorkeursplek in
+  tekst of code ("jouw", "je vrienden"). Oude sleutel `radiofix.mijntop` en links met `#mijntop=` worden genegeerd.
 - **Lijsten**: `top2000.people` in `config.js` (`{name, pos, missed}`), alleen voornamen (de repo is openbaar: geen
-  achternaam, mailadres, mail of link naar de stemlijst erbij zetten). Niet in de groep: de mail van NPO plakken of
-  `#mijntop=3-8-9&gemist=Artiest~Titel|...`; die staat in `localStorage` `radiofix.mijntop` ("Eigen lijst"). Is die gelijk
-  aan de lijst van iemand uit de groep, dan wordt die persoon gekozen.
+  achternaam, mailadres, mail of link naar de stemlijst erbij zetten). Iemand erbij = een regel toevoegen; de rij "Per
+  persoon", de uitklapper met statistieken en de badge komen vanzelf.
 - **Een stemlijst lezen**: `npo.nl/luister/stem/.../inzending/<id>` (host `npo.nl` staat toe in de omgeving `radio-fix`);
   naam en 35 nummers staan in de `self.__next_f`-data (`userName`, `tracks`). Koppelen aan de lijst op artiest en titel, en
   de rest met de hand nalopen (schrijfwijze verschilt: "BelgiÎ", "It's All Coming Back To Me").

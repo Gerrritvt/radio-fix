@@ -72,7 +72,7 @@ window.RADIO_CONFIG = {
   // Seconden t.o.v. het hele uur (live-kant), behalve maxSec (vanaf de eindjingle).
   news: { blockBeforeSec: 300, endBeforeSec: 170, maxSec: 200, listenFromSec: 0, fallbackSec: 20 },
 
-  // Top 2000 (top2000.js): info per nummer en de eigen lijst. Heeft geen invloed op het geluid.
+  // Top 2000 (top2000.js): info per nummer en de lijsten van de groep. Heeft geen invloed op het geluid.
   // from/to: de uitzending, met wat marge. doneAfterMin: zoveel minuten na de geplande tijd geldt
   // een nummer als geweest.
   top2000: {
@@ -82,8 +82,8 @@ window.RADIO_CONFIG = {
     to: Date.parse("2027-01-01T01:00:00+01:00"),
     refreshHours: 6,
     doneAfterMin: 12,
-    // De groep: iedereen kiest op zijn eigen telefoon wie hij is en ziet dan dezelfde app, met zijn eigen
-    // lijst als "Jouw" en de rest als vrienden. Alleen voornamen (de repo is openbaar).
+    // De groep: iedereen ziet dezelfde app met alle lijsten naast elkaar. Alleen voornamen (de repo is
+    // openbaar). Iemand erbij: een regel toevoegen, de app maakt de rest vanzelf.
     // pos = posities in deze editie, missed = nummers die de lijst niet haalden.
     people: [
       { name: "Gerrit",

@@ -1,16 +1,15 @@
-// Top 2000: info over het nummer dat je nu hoort, en je eigen lijst met statistieken (v11).
+// Top 2000: info over het nummer dat je nu hoort, en de favorieten van de groep (v15).
 // Staat helemaal los van het geluid: dit bestand luistert alleen naar het bericht "radiofix:now"
 // uit app.js en stuurt niets terug. Gaat hier iets mis, dan speelt de radio gewoon door.
-// De lijsten van de groep staan in config.js (top2000.people). Iedereen kiest op zijn eigen telefoon wie hij
-// is (v15); die lijst is dan "Jouw", de anderen zijn vrienden. Sta je er niet bij: plak de mail van NPO of
-// open een persoonlijke link (#mijntop=...). Keuze en geplakte lijst staan alleen in localStorage.
+// De lijsten staan in config.js (top2000.people). Iedereen ziet hetzelfde scherm: er is geen keuze "wie ben
+// jij" en geen lijst per telefoon.
 (() => {
   "use strict";
   const cfg = window.RADIO_CONFIG.top2000;
   if (!cfg) return;
   const $ = (id) => document.getElementById(id);
   const SITE = "https://www.nporadio2.nl";
-  const LS_MINE = "radiofix.mijntop", LS_WHO = "radiofix.wie", LS_CHART = "radiofix.top2000", LS_HIST = "radiofix.top2000.jaren";
+  const LS_CHART = "radiofix.top2000", LS_HIST = "radiofix.top2000.jaren";
 
   const read = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
   const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } };
@@ -25,100 +24,12 @@
   const keyOf = (artist, title) => norm(artist) + "|" + norm(title);
   const stories = new Map((window.TOP2000_VERHALEN || []).map(([a, t, year, text]) => [keyOf(a, t), { year, text }]));
 
-  // ---------- wie ben jij ----------
+  // ---------- de groep ----------
   const people = (cfg.people || []).map((p) => ({ name: p.name, pos: [...p.pos].sort((a, b) => b - a), missed: p.missed || [] }));
-  const OWN = "*";   // een zelf geplakte lijst in plaats van een naam uit de groep
-  let own = read(LS_MINE);
-  if (!own || own.edition !== cfg.edition || !Array.isArray(own.pos) || !own.pos.length) own = null;
-  let who = null, mine = null, friends = people;
-  let listKey = "", friendsKey = "", shownKey = "";
-  // Is de geplakte lijst gewoon die van iemand uit de groep, dan ben je diegene (en niet ook je eigen vriend).
-  const sameAs = (list) => { const k = [...list.pos].sort((a, b) => b - a).join(); const p = people.find((x) => x.pos.join() === k); return p ? p.name : OWN; };
-  function setWho(name) {
-    mine = name === OWN ? own : people.find((p) => p.name === name) || null;
-    who = mine ? name : null;
-    friends = people.filter((p) => p !== mine);
-    listKey = friendsKey = ""; shownKey = "-";
-  }
-  setWho(read(LS_WHO) || (own ? sameAs(own) : null));
-  const friendsOf = (s) => (s ? friends.filter((f) => f.pos.includes(s.pos)).map((f) => f.name) : []);
+  const everyone = [...new Set(people.flatMap((p) => p.pos))].sort((a, b) => b - a);
+  const fansOf = (s) => (s ? people.filter((p) => p.pos.includes(s.pos)).map((p) => p.name) : []);
   const names = (list) => (list.length > 1 ? `${list.slice(0, -1).join(", ")} en ${list[list.length - 1]}` : list[0] || "");
-
-  // Link: #mijntop=3-8-9&gemist=Artiest~Titel|Artiest~Titel (posities in de lijst van dit jaar).
-  const cleanPos = (list) => [...new Set(list.map(Number).filter((n) => Number.isInteger(n) && n >= 1 && n <= 2000))];
-  function parseLink(hash) {
-    const p = new URLSearchParams(hash);
-    return { pos: cleanPos((p.get("mijntop") || "").split("-").filter(Boolean)),
-      missed: (p.get("gemist") || "").split("|").filter(Boolean).slice(0, 50).map((s) => { const [artist, title] = s.split("~"); return { artist, title: title || "" }; }) };
-  }
-  // Geplakt: de persoonlijke link, de mail van NPO ("Nummer 1898"), of alleen nummers ("3, 8, 9").
-  function parsePasted(text) {
-    const at = text.indexOf("mijntop=");
-    if (at >= 0) return parseLink(text.slice(at).split(/\s/)[0]);
-    if (/^[\d\s,;.-]+$/.test(text)) return { pos: cleanPos(text.match(/\d+/g) || []), missed: [] };
-    const pos = cleanPos([...text.matchAll(/\bnummer\s+(\d{1,4})\b/gi)].map((m) => m[1]));
-    // De nummers die het niet haalden: steeds een regel artiest en een regel titel.
-    const part = /niet gered:?([^]*?)(?:De uitzending van|$)/i.exec(text);
-    const lines = part ? part[1].split("\n").map((l) => l.trim()).filter(Boolean) : [];
-    const missed = [];
-    if (lines.length % 2 === 0 && lines.length <= 100) for (let i = 0; i < lines.length; i += 2) missed.push({ artist: lines[i], title: lines[i + 1] });
-    return { pos, missed };
-  }
-  function saveMine({ pos, missed }) {
-    own = { edition: cfg.edition, pos: pos.sort((a, b) => b - a), missed };
-    setWho(sameAs(own));
-    const ok = write(LS_MINE, own) && write(LS_WHO, who);
-    choosing = false;
-    note(ok ? `Je lijst staat nu op deze telefoon (${pos.length} ${pos.length === 1 ? "nummer" : "nummers"}).` : "Bewaren lukte niet: je lijst verdwijnt als je de app sluit.");
-  }
-  const note = (text) => { $("mineNote").textContent = text; $("mineNote").hidden = !text; };
-
-  // Keuzelijst: staat open zolang je niets gekozen hebt, en daarna via de knop met je naam.
-  let choosing = false;
-  function renderWho() {
-    $("mineTitle").textContent = mine ? "Jouw Top 2000" : "Top 2000";
-    $("mineSetup").hidden = !!mine && !choosing;
-    $("whoBtn").hidden = !mine;
-    $("whoBtn").textContent = choosing ? "Sluiten" : who === OWN ? "Eigen lijst · wissel" : `${who} · wissel`;
-    $("whoBtn").setAttribute("aria-expanded", String(choosing));
-    const key = [who, !!own].join();
-    if ($("whoList").dataset.key === key) return;   // niet elke seconde nieuwe knoppen
-    $("whoList").dataset.key = key;
-    $("whoList").replaceChildren(...[...people.map((p) => p.name), ...(own && sameAs(own) === OWN ? [OWN] : [])].map((name) => {
-      const b = el("button", "pill" + (name === who ? " strong" : ""), name === OWN ? "Eigen lijst" : name);
-      b.type = "button";
-      b.setAttribute("aria-pressed", String(name === who));
-      b.addEventListener("click", () => {
-        setWho(name);
-        choosing = false;
-        note(write(LS_WHO, name) ? "" : "Bewaren lukte niet: kies je naam opnieuw als je de app weer opent.");
-        renderAll();
-        loadChart();
-      });
-      return b;
-    }));
-  }
-  $("whoBtn").addEventListener("click", () => { choosing = !choosing; note(""); renderWho(); });
-
-  function importFromLink() {
-    if (!location.hash.includes("mijntop=")) return false;
-    const got = parseLink(location.hash.slice(1));
-    history.replaceState(null, "", location.pathname + location.search);
-    if (!got.pos.length) return false;
-    saveMine(got);
-    return true;
-  }
-  $("mineSave").addEventListener("click", () => {
-    const got = parsePasted($("minePaste").value.trim());
-    if (!got.pos.length) {
-      note("Hier staan geen nummers uit de Top 2000 in. Plak de hele mail van NPO.");
-      return;
-    }
-    saveMine(got);
-    $("minePaste").value = "";
-    renderAll();
-    loadChart();
-  });
+  const songsAt = (pos) => pos.map((p) => byPos.get(p)).filter(Boolean);
 
   // ---------- de lijst van NPO ----------
   let songs = [], byPos = new Map(), byKey = new Map();
@@ -349,7 +260,7 @@
   }
 
   // ---------- nu ----------
-  let now = { playing: false, kind: "" }, current = null, shownPos = 0;
+  let now = { playing: false, kind: "" }, current = null, shownKey = "", shownPos = 0;
   function findSong(d) {
     if (!d.playing || d.kind !== "music") return null;
     const hit = byKey.get(keyOf(d.artist, d.title));
@@ -358,20 +269,19 @@
     const t = Date.now();
     return d.nr && t > cfg.from && t < cfg.to ? byPos.get(d.nr) || null : null;
   }
-  const isMine = (s) => !!(s && mine && mine.pos.includes(s.pos));
   function renderNow() {
     const song = findSong(now);
-    const key = song ? song.key + isMine(song) : "";
+    const key = song ? song.key : "", fans = fansOf(song);
     shownPos = song ? song.pos : 0;
     if (song && Date.now() > cfg.from && Date.now() < cfg.to) reached = Math.min(reached, song.pos);
     if (key !== shownKey) {
       shownKey = key;
-      $("hero").classList.toggle("fav", isMine(song));
+      $("hero").classList.toggle("fav", fans.length > 0);
       $("t2k").hidden = !song;
       const img = $("cover");
       img.hidden = true;
       if (song) {
-        $("t2k").replaceChildren(...[isMine(song) && el("span", "fav-badge", "★ Jouw favoriet"), friendsOf(song).length > 0 && el("span", "friend-badge", `★ ${names(friendsOf(song))}`), el("span", "nr", `Nr. ${song.pos}`), trend(song), song.year && el("span", "yr", String(song.year))].filter(Boolean));
+        $("t2k").replaceChildren(...[fans.length > 0 && el("span", "fav-badge", `★ Favoriet van ${names(fans)}`), el("span", "nr", `Nr. ${song.pos}`), trend(song), song.year && el("span", "yr", String(song.year))].filter(Boolean));
         if (/^https:\/\//.test(song.cover)) img.src = song.cover.replace("width=500&height=500", "width=200&height=200");
       }
     }
@@ -388,7 +298,7 @@
   $("cover").addEventListener("error", () => { $("cover").hidden = true; });
   $("about").addEventListener("toggle", () => { if ($("about").open && current) fillAbout($("aboutBody"), current); });
 
-  // ---------- jouw Top 2000 en die van je vrienden ----------
+  // ---------- favorieten van de groep ----------
   // Geweest: de uitzending is voorbij dit nummer (volgens wat je deze sessie hoorde), of de
   // geplande tijd is ruim voorbij. Geplande tijden kloppen op ~2 min na (gemeten 25-12).
   let reached = Infinity;   // laagste positie die je deze sessie hoorde
@@ -415,65 +325,67 @@
     box.replaceChildren(...nodes);
   }
 
-  // Per vriend het eerstvolgende nummer, plus één lijst met alle nummers van vrienden samen.
-  function renderFriends() {
-    const all = [...new Set(friends.flatMap((f) => f.pos))].sort((a, b) => b - a).map((p) => byPos.get(p)).filter(Boolean);
-    $("friendsNext").hidden = $("friendsFold").hidden = !all.length;
-    if (!all.length) return;
-    const playing = now.playing && now.kind === "music" && friendsOf(current).length ? current : null;
-    const rows = friends.map((f) => {
-      const on = playing && f.pos.includes(playing.pos);
-      const s = on ? playing : f.pos.map((p) => byPos.get(p)).find((x) => x && !isDone(x));
-      const ms = s ? s.time - Date.now() : 0;
-      return el("div", "friend" + (on ? " is-nu" : ""), el("b", "friend-name", f.name),
-        el("span", "friend-song", s ? s.title : "Alle nummers zijn geweest", s && el("small", "", `${s.artist} · nr. ${s.pos}`)),
-        s && el("span", "friend-time", on ? "nu" : ms > 0 ? `over ${until(ms)}` : "zo meteen"));
-    });
-    $("friendsTitle").textContent = mine ? "Nummers van je vrienden" : "Alle nummers";
-    $("friendsNext").replaceChildren(el("p", "next-label", mine ? "Volgende van je vrienden" : "Volgende nummers"), ...rows);
-
-    const done = all.filter(isDone).length;
-    $("friendsCount").textContent = `${done} van ${all.length} geweest`;
-    const key = [chartAt, mine && mine.pos.join(), done, playing && playing.pos, dayKey(Date.now())].join("|");
-    if (key === friendsKey) return;
-    friendsKey = key;
-    fillList($("friendsList"), all, playing, (s) => names([...friendsOf(s), ...(isMine(s) ? ["jij"] : [])]));
-  }
-
-  function renderMine() {
-    const list = mine ? mine.pos.map((p) => byPos.get(p)).filter(Boolean) : [];
-    $("nextUp").hidden = $("mineFold").hidden = $("statsFold").hidden = !mine;
-    if (!mine) return;
-    if (!list.length) { $("nextUp").replaceChildren(el("p", "muted", "De Top 2000 wordt opgehaald…")); return; }
-    const playing = now.playing && now.kind === "music" && isMine(current) ? current : null;
-    const next = list.find((s) => s !== playing && !isDone(s));
+  let listKey = "";
+  function renderGroup() {
+    const all = songsAt(everyone);
+    $("groupFold").hidden = $("peopleNext").hidden = !all.length;
+    if (!all.length) { $("nextUp").replaceChildren(el("p", "muted", "De Top 2000 wordt opgehaald…")); return; }
+    const playing = now.playing && now.kind === "music" && fansOf(current).length ? current : null;
+    const next = all.find((s) => s !== playing && !isDone(s));
     const up = [];
-    if (playing) up.push(el("p", "next-now", "★ Je hoort nu een van jouw nummers"));
+    if (playing) up.push(el("p", "next-now", `★ Je hoort nu een favoriet van ${names(fansOf(playing))}`));
     if (next) {
       const ms = next.time - Date.now();
-      up.push(el("p", "next-label", "Jouw volgende nummer"), el("p", "next-title", next.title), el("p", "next-artist", `${next.artist} · nr. ${next.pos}`),
+      up.push(el("p", "next-label", `Volgende favoriet, van ${names(fansOf(next))}`), el("p", "next-title", next.title), el("p", "next-artist", `${next.artist} · nr. ${next.pos}`),
         el("p", "next-time", el("b", "", ms > 0 ? `Over ${until(ms)}` : "Kan elk moment komen"), ` · ${dayWord(next.time).toLowerCase()} rond ${fmtTime.format(next.time)}`));
-    } else if (!playing) up.push(el("p", "next-title", "Al jouw nummers zijn geweest"));
+    } else if (!playing) up.push(el("p", "next-title", "Alle favorieten zijn geweest"));
     $("nextUp").replaceChildren(...up);
 
-    const done = list.filter(isDone).length;
-    $("mineCount").textContent = `${done} van ${list.length} geweest`;
-    const key = [chartAt, mine.pos.join(), done, playing && playing.pos, dayKey(Date.now())].join("|");
+    // Per persoon het eerstvolgende nummer.
+    $("peopleNext").replaceChildren(el("p", "next-label", "Per persoon"), ...people.map((p) => {
+      const on = playing && p.pos.includes(playing.pos);
+      const s = on ? playing : songsAt(p.pos).find((x) => !isDone(x));
+      const ms = s ? s.time - Date.now() : 0;
+      return el("div", "person" + (on ? " is-nu" : ""), el("b", "person-name", p.name),
+        el("span", "person-song", s ? s.title : "Alle nummers zijn geweest", s && el("small", "", `${s.artist} · nr. ${s.pos}`)),
+        s && el("span", "person-time", on ? "nu" : ms > 0 ? `over ${until(ms)}` : "zo meteen"));
+    }));
+
+    const count = (list) => `${list.filter(isDone).length} van ${list.length} geweest`;
+    const key = [chartAt, count(all), playing && playing.pos, dayKey(Date.now())].join("|");
     if (key === listKey) return;   // niet elke seconde opnieuw opbouwen (opengeklapte rijen blijven open)
     listKey = key;
-    fillList($("mineList"), list, playing, (s) => friendsOf(s).length > 0 && `Ook van ${names(friendsOf(s))}`);
-    renderStats(list);
+    $("groupCount").textContent = count(all);
+    fillList($("groupList"), all, playing, (s) => names(fansOf(s)));
+    for (const p of people) {
+      const list = songsAt(p.pos);
+      p.fold.hidden = !list.length;
+      if (!list.length) continue;
+      p.count.textContent = count(list);
+      renderStats(p, list);
+      fillList(p.list, list, playing, (s) => { const more = fansOf(s).filter((n) => n !== p.name); return more.length > 0 && `Ook van ${names(more)}`; });
+    }
   }
 
-  function renderStats(list) {
+  // Voor iedereen dezelfde uitklapper: statistieken en daaronder de lijst.
+  for (const p of people) {
+    p.count = el("small"); p.stats = el("div"); p.list = el("div");
+    p.fold = el("details", "sub", el("summary", "", el("span", "", p.name), p.count), p.stats, el("h3", "part", "Nummers"), p.list);
+    p.fold.dataset.name = p.name;
+    p.fold.hidden = true;
+    p.fold.addEventListener("toggle", () => loadYears(p));
+    $("mine").append(p.fold);
+  }
+
+  function renderStats(p, list) {
     const up = list.filter((s) => s.prev > s.pos), down = list.filter((s) => s.prev && s.prev < s.pos), fresh = list.filter((s) => !s.prev);
     const same = list.length - up.length - down.length - fresh.length;
     const box = [];
     const tile = (big, label, sub) => el("div", "tile", el("b", "", big), el("span", "", label), sub && el("small", "", sub));
     const top = list.reduce((a, b) => (b.pos < a.pos ? b : a));
-    const total = list.length + mine.missed.length;
+    const total = list.length + p.missed.length;
     const tiles = [tile(`${list.length} van ${total}`, "haalden de lijst", `${list.filter((s) => s.pos <= 100).length} in de top 100`),
-      tile(`Nr. ${top.pos}`, "je hoogste", top.title)];
+      tile(`Nr. ${top.pos}`, "hoogste", top.title)];
     if (up.length) { const s = up.reduce((a, b) => (b.prev - b.pos > a.prev - a.pos ? b : a)); tiles.push(tile(`▲ ${s.prev - s.pos}`, "grootste stijger", s.title)); }
     if (down.length) { const s = down.reduce((a, b) => (b.pos - b.prev > a.pos - a.prev ? b : a)); tiles.push(tile(`▼ ${s.pos - s.prev}`, "grootste daler", s.title)); }
     box.push(el("div", "tiles", ...tiles));
@@ -482,7 +394,7 @@
     const byArtist = new Map();
     for (const s of list) byArtist.set(s.artist, (byArtist.get(s.artist) || 0) + 1);
     const most = [...byArtist].filter(([, n]) => n > 1).sort((a, b) => b[1] - a[1]);
-    if (most.length) box.push(el("h3", "", "Vaker in je lijst"), el("p", "stat-line", most.map(([a, n]) => `${a} (${n}×)`).join(" · ")));
+    if (most.length) box.push(el("h3", "", "Vaker in de lijst"), el("p", "stat-line", most.map(([a, n]) => `${a} (${n}×)`).join(" · ")));
 
     // Decennia: jaren die we nog niet weten worden opgehaald (en daarna bewaard).
     const yearOf = (s) => s.year || (hist[s.key] && hist[s.key].y) || null;
@@ -497,33 +409,30 @@
       }
       box.push(el("h3", "", "Uit welke tijd"), el("div", "bars", ...bars));
     }
-    if (mine.missed.length) box.push(el("h3", "", "Haalden het niet"), el("ul", "missed", ...mine.missed.map((m) => el("li", "", m.title, el("small", "", " " + m.artist)))));
-    $("mineStats").replaceChildren(...box);
+    if (p.missed.length) box.push(el("h3", "", "Haalden het niet"), el("ul", "missed", ...p.missed.map((m) => el("li", "", m.title, el("small", "", " " + m.artist)))));
+    p.stats.replaceChildren(...box);
   }
-  // Ontbrekende jaren ophalen als je de statistieken openklapt, één voor één.
-  let yearsBusy = false;
-  $("statsFold").addEventListener("toggle", async () => {
-    if (!$("statsFold").open || !mine || yearsBusy) return;
-    yearsBusy = true;
-    const list = mine.pos.map((p) => byPos.get(p)).filter(Boolean);
+  // Ontbrekende jaren ophalen als je iemand openklapt, één voor één.
+  async function loadYears(p) {
+    if (!p.fold.open || p.busy) return;
+    p.busy = true;
+    const list = songsAt(p.pos);
     let got = 0;
     for (const s of list) if (!s.year && !hist[s.key]) { try { await history_(s); got++; } catch { /* overslaan */ } }
-    yearsBusy = false;
-    if (got && mine) renderStats(list);
-  });
+    p.busy = false;
+    if (got) renderStats(p, list);
+  }
 
   // ---------- aan de slag ----------
-  function renderAll() { renderWho(); renderNow(); renderMine(); renderFriends(); }
+  function renderAll() { renderNow(); renderGroup(); }
   window.addEventListener("radiofix:now", (e) => {
     now = e.detail;
     renderAll();
     loadChart();
   });
-  window.addEventListener("hashchange", () => { if (importFromLink()) { renderAll(); loadChart(); } });
 
   const saved = read(LS_CHART);
   if (saved && saved.edition === cfg.edition && Array.isArray(saved.rows)) { setChart(saved.rows); chartAt = saved.at; }
-  importFromLink();
   renderAll();
   loadChart();
 })();
