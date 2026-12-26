@@ -9,7 +9,7 @@
   <title>Radio Fix</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="style.css?v=15">
+  <link rel="stylesheet" href="style.css?v=16">
 </head>
 <body>
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -175,6 +175,14 @@
         <span class="switch"><input type="checkbox" id="leveler"><i></i></span>
       </label>
       <div class="setting">
+        <span>Speler</span>
+        <small class="setting-sub">Hoor je niets of hapert het? Kies Eenvoudig. Reclame herkennen werkt dan niet.</small>
+        <div class="seg" role="radiogroup" aria-label="Speler">
+          <label><input type="radio" name="plainPlayer" value="0"><span>Automatisch</span></label>
+          <label><input type="radio" name="plainPlayer" value="1"><span>Eenvoudig</span></label>
+        </div>
+      </div>
+      <div class="setting">
         <span>Sneltoetsen</span>
         <small class="setting-sub">In de meldingsbalk, op het vergrendelscherm en op je koptelefoon: ⏭ = stil voor een paar minuten, ⏮ = toch harder.</small>
       </div>
@@ -191,10 +199,11 @@
   </main>
 
   <audio id="audio" preload="none"></audio>
-  <script src="config.js?v=15"></script>
-  <script src="jingles.js?v=15"></script>
-  <script src="verhalen.js?v=15"></script>
-  <script src="top2000.js?v=15"></script>
-  <script src="app.js?v=15"></script>
+  <script src="config.js?v=16"></script>
+  <script src="jingles.js?v=16"></script>
+  <script src="verhalen.js?v=16"></script>
+  <script src="top2000.js?v=16"></script>
+  <script src="speler.js?v=16"></script>
+  <script src="app.js?v=16"></script>
 </body>
 </html>

@@ -4,11 +4,15 @@
 // map met de opname van radio2-sb-aac meegeeft (opnemen.py met die stream-URL).
 // Start eerst: python3 -m http.server 8123 (in de repo). Andere versie testen: APP=http://localhost:poort
 // Gebruik: node tools/naspelen.js rec 16:58:30 570 [aac-map]
+// TOESTEL=iphone: bootst de beperkingen van een iPhone na (volume alleen-lezen, <audio> met een live stream
+// gaat om Web Audio heen). De kolom dB is het geluid dat er echt uitkomt, gemeten vlak voor de luidspreker.
 const fs = require("fs");
 const path = require("path");
 const { execFileSync } = require("child_process");
 const { chromium, devices } = require("playwright");
 const http = require("http");
+const nepIcecast = require("./nep-icecast.js");
+const IPHONE = process.env.TOESTEL === "iphone";
 const APP = process.env.APP || "http://localhost:8123";
 const [dir, startHms, secs = "300", aacDir] = process.argv.slice(2);
 const cfgText = fs.readFileSync(path.join(__dirname, "../config.js"), "utf8");
@@ -20,7 +24,7 @@ const day = new Date(C * 1000).toLocaleDateString("sv-SE", { timeZone: "Europe/A
 const L0 = new Date(`${day}T${startHms}+01:00`).getTime() / 1000;        // live-tijd van het begin
 const a0 = L0 - C;
 const clip = path.join(require("os").tmpdir(), `naspelen-${process.pid}.mp3`);
-execFileSync("ffmpeg", ["-v", "quiet", "-y", "-ss", String(a0), "-t", String(Number(secs) + 30), "-i", path.join(dir, "stream.mp3"), "-c", "copy", clip]);
+execFileSync("ffmpeg", ["-v", "quiet", "-y", "-ss", String(a0), "-t", String(Number(secs) + 40), "-i", path.join(dir, "stream.mp3"), "-c", "copy", clip]);
 const mp3 = fs.readFileSync(clip);
 
 // Tracklijst zoals die op elk moment was (eerste keer gezien).
@@ -63,17 +67,37 @@ function icyServer(fakeNow) {
 
 (async () => {
   const browser = await chromium.launch({ args: ["--autoplay-policy=no-user-gesture-required"] });
-  const context = await browser.newContext({ ...devices["Pixel 7"], timezoneId: "Europe/Amsterdam" });
+  const context = await browser.newContext({ ...devices[IPHONE ? "iPhone 15" : "Pixel 7"], timezoneId: "Europe/Amsterdam" });
+  await context.addInitScript((iphone) => {
+    // Meet wat er naar de luidspreker (of naar de MediaStream voor <audio>) gaat.
+    const connect = AudioNode.prototype.connect, taps = window.__taps = [];
+    AudioNode.prototype.connect = function (to, ...rest) {
+      if (to instanceof AudioDestinationNode || to instanceof MediaStreamAudioDestinationNode) {
+        const a = this.context.createAnalyser(); a.fftSize = 32768; connect.call(this, a); taps.push(a);
+      }
+      return connect.call(this, to, ...rest);
+    };
+    window.__db = () => {
+      if (window.__direct && !document.querySelector("audio").srcObject) return document.querySelector("audio").muted ? "gedempt" : "vol, niet te regelen";
+      let e = 0;
+      for (const a of taps) { if (a.context.state !== "running") continue; const b = new Float32Array(a.fftSize); a.getFloatTimeDomainData(b); e += b.reduce((x, v) => x + v * v, 0) / b.length; }
+      return (10 * Math.log10(e + 1e-12)).toFixed(0) + " dB";
+    };
+    if (!iphone) return;
+    Object.defineProperty(HTMLMediaElement.prototype, "volume", { get: () => 1, set() {} });
+    AudioContext.prototype.createMediaElementSource = function () { window.__direct = true; return this.createGain(); };
+  }, IPHONE);
   const T0 = (L0 + bufferLag) * 1000;     // app-tijd waarop het begin van het stuk te horen is
   let realStart = Date.now();
   const fakeNow = () => T0 + (Date.now() - realStart);
-  await context.route("**/icecast.omroep.nl/radio2-bb-mp3**", (r) => r.fulfill({ status: 200, body: mp3,
-    headers: { "content-type": "audio/mpeg", "access-control-allow-origin": "*" } }));
+  const ice = await nepIcecast(mp3);
   const icy = aacDir ? await icyServer(fakeNow) : null;
   await context.route("**/icecast.omroep.nl/radio2-sb-aac**", (r) => r.abort());
-  if (icy) await context.route("**/config.js*", async (r) => {
-    const res = await r.fetch(), body = await res.text();
-    r.fulfill({ response: res, body: body.replace("https://icecast.omroep.nl/radio2-sb-aac", `http://localhost:${icy.address().port}/icy`) });
+  await context.route("**/config.js*", async (r) => {
+    const res = await r.fetch();
+    let body = (await res.text()).replace("https://icecast.omroep.nl/radio2-bb-mp3", `http://localhost:${ice.address().port}/mp3`);
+    if (icy) body = body.replace("https://icecast.omroep.nl/radio2-sb-aac", `http://localhost:${icy.address().port}/icy`);
+    r.fulfill({ response: res, body });
   });
   await context.route("**/api/tracks**", (r) => {
     const data = [...seen.values()].filter((x) => x.t * 1000 <= fakeNow()).map((x) => x.track)
@@ -88,23 +112,27 @@ function icyServer(fakeNow) {
   await page.clock.setSystemTime(T0);
   realStart = Date.now();
   await page.click("#play");
-  let last = "";
+  let last = "", shown = 0;
   const fmt = (ms) => new Date(ms).toLocaleTimeString("nl-NL", { timeZone: "Europe/Amsterdam" });
   while (Date.now() - realStart < Number(secs) * 1000) {
     const s = await page.evaluate(() => ({
-      now: Date.now(), t: document.querySelector("audio").currentTime,
+      now: Date.now(), t: document.querySelector("audio").currentTime, db: window.__db(),
       k: document.getElementById("kindText").textContent, v: document.getElementById("volText").textContent,
       st: document.getElementById("statusText").textContent, ti: document.getElementById("title").textContent,
     }));
     const line = `${s.k} | ${s.v} | ${s.st.replace(/\d+:\d+$/, "")} | ${s.ti}`;
-    if (line !== last) {
-      last = line;
-      console.log(`app ${fmt(s.now)} = live ${fmt(s.now - bufferLag * 1000)}  audio ${s.t.toFixed(1).padStart(6)}s  ${line}`);
+    // Bij een wissel, en daarna elke 15 s het gemeten geluid.
+    if (line !== last || Date.now() - shown > 15000) {
+      if (line !== last) await page.waitForTimeout(2000);     // het volume loopt in 1,5 s terug
+      s.db = await page.evaluate(() => window.__db());
+      last = line; shown = Date.now();
+      console.log(`app ${fmt(s.now)} = live ${fmt(s.now - bufferLag * 1000)}  audio ${s.t.toFixed(1).padStart(6)}s  ${s.db.padStart(7)}  ${line}`);
     }
     await page.waitForTimeout(250);
   }
   console.log("--- logboek ---\n" + await page.textContent("#log"));
   await browser.close();
+  ice.closeAllConnections(); ice.close();
   if (icy) { icy.closeAllConnections(); icy.close(); }
   fs.unlinkSync(clip);
 })();

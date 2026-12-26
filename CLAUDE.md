@@ -19,11 +19,11 @@ geef stappen voor mobiel (Chrome op Android, GitHub in de mobiele browser).
 - App: https://gerrritvt.github.io/radio-fix/ (GitHub Pages, branch `main`, root).
 - Pushen naar `main` = deployen (duurt ongeveer 1 minuut). Deploy-status:
   `gh api repos/Gerrritvt/radio-fix/actions/runs --jq '.workflow_runs[0]'`
-- **Na elke wijziging aan app.js, config.js, style.css, jingles.js, verhalen.js, top2000.js of detector-*.js:** verhoog
-  het versienummer `?v=N` in `index.html` (6 plekken), `assetVersion` in `config.js`
+- **Na elke wijziging aan app.js, config.js, style.css, jingles.js, verhalen.js, top2000.js, speler.js of detector-*.js:** verhoog
+  het versienummer `?v=N` in `index.html` (7 plekken), `assetVersion` in `config.js`
   (voor de worklet-bestanden) **en** in `sw.js` (de `FILES`-lijst plus de `CACHE`-naam).
   GitHub Pages cachet 10 minuten. Zonder dit nummer laadde de telefoon de nieuwe HTML met
-  een oud script, en dan werkte niets meer. Huidige versie: **v15**.
+  een oud script, en dan werkte niets meer. Huidige versie: **v16**.
 - **Pushen vanuit Claude Code cloud**: alleen naar de eigen `claude/...`-werkbranch. Een push naar
   `main` of een andere branch wordt door de omgeving geweigerd (403). Live zetten gaat dus via
   een pull request die de gebruiker op de telefoon merget (GitHub in de mobiele browser).
@@ -52,6 +52,8 @@ geef stappen voor mobiel (Chrome op Android, GitHub in de mobiele browser).
 - `detector-core.js`: kenmerken (FFT, 32 log-banden 200-6000 Hz, 50 frames/s) en `Matcher`
   (correlatie met vingerafdrukken, ongevoelig voor volume). Draait in de worklet én in Node.
 - `detector-worklet.js`: AudioWorklet `jingle-detector`. Meldt treffers, leert reclames.
+- `speler.js` (v16): eigen speler voor de iPhone (zie "iPhone" hieronder). `lib/mpg123-decoder.min.js`: MP3-decoder in
+  WebAssembly, ongewijzigd uit npm (zie `lib/LEESMIJ.md`); niet in een map `vendor/` zetten (Jekyll sluit delen daarvan uit).
 - `jingles.js`: vingerafdrukken van het STER-tussengeluid, de STER-eindjingle en (v13) de STER-startjingle
   (`window.RADIO_JINGLES`).
 - `tools/`: `simulate.js` (worklet naspelen op een opname), `e2e.js` (Playwright-test met een
@@ -60,9 +62,12 @@ geef stappen voor mobiel (Chrome op Android, GitHub in de mobiele browser).
   v9-instellingen; moet "Alles goed" geven), `e2e-achterelkaar.js` (v9, nepklok: twee
   nummers vlak na elkaar zonder ICY, late tracklijst, oudere lijst tussendoor, tracklijst weg; moet
   "Alles goed" geven, v8 faalt erop), `e2e-nieuwsblok.js` (v13, nepklok: reclame vóór en na het nieuws,
-  gemiste jingles, later ingeschakeld; moet "Alles goed" geven), `e2e-icy-waakhond.js` (v9, echte klok, ~50 s: nep-ICY-server
+  gemiste jingles, later ingeschakeld; moet "Alles goed" geven), `e2e-iphone.js` (v16, echte klok, ~20 s: eigen
+  speler met nagebootste iPhone-beperkingen, gemeten geluid, verbinding weg, geen decoder, overstappen; moet "Alles goed"
+  geven), `nep-icecast.js` (stuurt een MP3 zoals Icecast: 22 s ineens, dan echt tempo), `e2e-icy-waakhond.js` (v9, echte klok, ~50 s: nep-ICY-server
   die blijft hangen; app moet opnieuw verbinden en het nummer hard houden), `naspelen.js` (stuk van een opname in de
-  app afspelen alsof het live is, met de tracklijst zoals die toen was), `features.js`, en
+  app afspelen alsof het live is, met de tracklijst zoals die toen was; `TOESTEL=iphone` bootst een iPhone na, kolom dB =
+  het geluid dat er echt uitkomt), `features.js`, en
   `analyse/` (opnemen, uitschrijven met Whisper, herhalingen zoeken, vingerafdrukken maken; zie
   `tools/analyse/LEESMIJ.md`).
 - `top2000.js` (v11): info over het nummer dat speelt (hoes, positie, stijger/daler, verhaal, verloop
@@ -123,8 +128,10 @@ werd, en dat zat op 25-12 op Radio 2 **in geen van de 4 blokken** (max 46%; op 3
 - **Verloop** (live): reclame ..-22:00:07, nieuws+weer, reclame 22:02:05-22:04:37, nummer. En 22:57:48-23:00:14,
   nieuws, 23:02:31-23:04:22, nummer. Eén blok duurde 1:50 tot 2:30.
 - `newsNow()` in `app.js`: nieuws begint na de eindjingle van het eerste blok (max `news.maxSec` 200 s) en stopt bij
-  de volgende startjingle. Geen enkele jingle gehoord: nieuws vanaf hh:+0:20 (`fallbackSec`). Herkenning niet
-  beschikbaar, of pas na het hele uur gestart: het hele venster telt (zoals voorheen).
+  de volgende startjingle. Geen enkele jingle gehoord: nieuws vanaf hh:+0:20 (`fallbackSec`).
+- **App pas geopend na hh:+1:15** (`listenBySec`, v16): dan kan het tweede blok al bezig zijn en is de startjingle gemist, dus
+  geen "Nieuws". Tot v15 telde dan het hele venster: wie om 11:02:30 opende hoorde 2 minuten reclame op normaal volume
+  (nagespeeld met de opname van 26-12). Herkenning niet beschikbaar: nieuws alleen van +0:20 tot +1:30 (`blindToSec`).
 - Na een startjingle blijft het reclame tot de eindjingle, een nieuw nummer of `ads.blockSec` (270 s).
 - **Einde van een nummer**: ziet de titelstream de titel verdwijnen, dan stopt "muziek" ~1 s na de
   wissel in plaats van ~15-20 s later (`sure` in `songsOf()`, `icy.tailSec`). Zonder titelstream: ruime marge zoals eerst.
@@ -134,6 +141,21 @@ werd, en dat zat op 25-12 op Radio 2 **in geen van de 4 blokken** (max 46%; op 3
   om 22:58:12, nieuws hard 23:00:36, zacht 23:02:55, hard 23:04:44 (app-tijd = live + 22 s).
 - **Blijft hoorbaar**: de sponsormelding ("mede mogelijk gemaakt door...", ~9 s) door het eind van het nummer heen,
   en de startjingle zelf. **Leren** van reclames werkt alleen als er tussengeluiden zijn.
+
+## iPhone (v16, klacht 26-12: "op mijn telefoon speelt ie de reclame gewoon af")
+De app was alleen voor Android gemaakt; de klacht kwam van iemand anders uit de groep (toestel toen onbekend).
+- **Probleem**: op iOS (alle browsers draaien op WebKit) is `audio.volume` alleen-lezen, en `createMediaElementSource()` krijgt
+  van een live Icecast-stream geen geluid (WebKit-bug 180696). Volume en herkenning doen dan niets, en de app merkte dat niet.
+- **Oplossing**: `speler.js` haalt de MP3 zelf op (`fetch`), pakt hem uit met mpg123 (WebAssembly) en plant het geluid in Web Audio.
+  Daarna dezelfde keten als op Android (`buildGraph()`), dus zelfde regels en vertragingen. Uitgang op iOS: `MediaStreamDestination`
+  -> `<audio>.srcObject` (voor scherm uit en vergrendelscherm), met `navigator.audioSession.type = "playback"`.
+- **Keuze** (`wantOwn()`): iOS, of `audio.volume` niet te zetten, of `?speler=eigen` in de link (testen). Ander toestel: gewone
+  speler, maar komt er na 5 s spelen niets in Web Audio binnen (`checkSignal()`), dan stapt de app over.
+- **Terugval**: lukt de eigen speler niet, dan `<audio>` zonder Web Audio (`startPlain()`), met dempen in plaats van zachter (alleen met
+  het scherm aan, anders kan iOS de pagina stilzetten). Geavanceerd > Speler > Eenvoudig zet dit met de hand aan.
+- **Getest**: nagebootste iPhone in Chromium (reclame -33 dB, muziek -14 dB; v15 bleef vol) en in echte WebKitGTK 2.52 (`apt-get install
+  webkit2gtk-driver`, met WebKitWebDriver). **Nog niet op een echte iPhone**: let op scherm uit, vergrendelscherm, telefoongesprek.
+- Het logboek begint met "Speler: eigen/gewoon/eenvoudig · toestel": vraag bij een klacht om een screenshot daarvan.
 
 ## Automatische reclameherkenning (v6, bijgesteld in v7)
 **Let op**: het tussengeluid kwam op 25-12 op Radio 2 niet voor en blokken hebben nu wél een startjingle; zie hierboven.
