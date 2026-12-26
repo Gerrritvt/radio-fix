@@ -23,7 +23,7 @@ geef stappen voor mobiel (Chrome op Android, GitHub in de mobiele browser).
   het versienummer `?v=N` in `index.html` (8 plekken), `assetVersion` in `config.js`
   (voor de worklet-bestanden) **en** in `sw.js` (de `FILES`-lijst plus de `CACHE`-naam).
   GitHub Pages cachet 10 minuten. Zonder dit nummer laadde de telefoon de nieuwe HTML met
-  een oud script, en dan werkte niets meer. Huidige versie: **v19**.
+  een oud script, en dan werkte niets meer. Huidige versie: **v20**.
 - **Zelf vernieuwen (v19)**: komt de app terug in beeld, dan zoekt hij naar een nieuwe versie en herlaadt zodra de radio niet speelt
   (`renew()` onderin `app.js`, vergelijkt `assetVersion` met de cachenaam `radiofix-vN`). Tot v18 bleef een app op het startscherm
   de oude versie tonen tot hij echt opnieuw werd geopend. Herkennen: v17 en later zegt vóór het afspelen "Tik op afspelen om te
@@ -78,6 +78,7 @@ geef stappen voor mobiel (Chrome op Android, GitHub in de mobiele browser).
   sinds 1999) en "Onze Top 2000" (aftellen, lijst, statistieken per persoon). **Los van het geluid**: luistert alleen
   naar het event `radiofix:now` dat `update()` in `app.js` verstuurt, en stuurt alleen het uitzendschema terug (vangnet, v19). De
   gebruiker wil dat de hoofdfunctie (hard/zacht) hierdoor niet verandert. Zie "Top 2000" hieronder.
+- `tools/e2e-vorige.js` (v20, nepklok): "Vorige nummers", zie "Top 2000" hieronder; moet "Alles goed" geven.
 - `verhalen.js` (v11): korte, zelfgeschreven verhalen `[artiest, titel, jaar, verhaal]`. Geen teksten van NPO
   overnemen.
 - `tools/e2e-top2000.js` (v11, nepklok; v17: ook het nummer vóór het afspelen): moet "Alles goed" geven.
@@ -317,6 +318,13 @@ Overige onderdelen:
     vanwege geheugen) op een cirkel in de kleuren uit `config.js` (midden 280,440, straal 250, witte rand 14), hoofd steekt erbovenuit.
     Anderen op de foto zijn weggehaald. Ze staan bewust niet in `FILES` van `sw.js`: ontbreekt er één, dan mislukt anders de hele
     installatie. Foto niet te laden: eerste letter op een gekleurde cirkel. De repo is openbaar: alleen foto's toevoegen met akkoord.
+- **Vorige nummers (v20, wens van de gebruiker)**: uitklapkaart onder "Over ...", met de laatste 5 nummers (knop "Meer nummers": +10).
+  Elke rij klapt open met hetzelfde als bij het nummer van nu (verhaal, grafiek, link). `renderPast()` in `top2000.js`; `app.js` stuurt
+  alleen `played` (wat NPO meldde, max 60) en `heardAt` mee in `radiofix:now`, los van `tracks` (dat het geluid stuurt).
+  - `/api/tracks` geeft de laatste **50** nummers (~5 uur), dus de lijst klopt meteen, ook als je de app net opent.
+  - Fouten van NPO (26-12): soms hetzelfde nummer twee keer (om 16:14 stond er nog eens "#1488: Get Lucky", terwijl het schema daar
+    1487, Level 42, heeft) en niets van 17:38 tot 19:29. Dubbel = één rij; ontbrekende posities komen uit het schema, met "rond" voor de tijd.
+  - Nummers buiten de Top 2000 staan er wel in, maar zonder grafiek. Een opengeklapte rij blijft staan als er een nummer bij komt.
 - **Lijsten**: `top2000.people` in `config.js` (`{name, pos, missed}`), alleen voornamen (de repo is openbaar: geen
   achternaam, mailadres, mail of link naar de stemlijst erbij zetten). Iemand erbij = een regel toevoegen; de rij "Per
   persoon", de uitklapper met statistieken en de badge komen vanzelf.

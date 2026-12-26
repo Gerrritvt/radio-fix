@@ -266,16 +266,14 @@
 
   // ---------- nu ----------
   let now = { playing: false, kind: "" }, current = null, shownKey = "", shownPos = 0;
-  function findSong(d) {
-    if (d.kind !== "music") return null;   // ook als je nog niet luistert: dan is dit het nummer op de radio
+  function findSong(d, t = Date.now()) {
     const hit = byKey.get(keyOf(d.artist, d.title));
     if (hit) return hit;
     // Schrijfwijze verschilt soms ("I Would Die 4 U"): tijdens de uitzending telt het nummer in de titel.
-    const t = Date.now();
     return d.nr && t > cfg.from && t < cfg.to ? byPos.get(d.nr) || null : null;
   }
   function renderNow() {
-    const real = findSong(now), song = demo || real;   // demo: alleen de kaart en het feestje, de lijsten blijven kloppen
+    const real = now.kind === "music" ? findSong(now) : null, song = demo || real;   // demo: alleen de kaart en het feestje, de lijsten blijven kloppen
     const key = song ? song.key : "", fans = fansOf(song);
     shownPos = real ? real.pos : 0;
     if (real && !now.guess && Date.now() > cfg.from && Date.now() < cfg.to) reached = Math.min(reached, real.pos);
@@ -333,27 +331,94 @@
   $("cover").addEventListener("error", () => { $("cover").hidden = true; });
   $("about").addEventListener("toggle", () => { if ($("about").open && current) fillAbout($("aboutBody"), current); });
 
+  // ---------- vorige nummers (v20) ----------
+  // Wat er vóór het nummer van nu op de radio was, nieuwste bovenaan. Dit klopt ook als je de app net opent: NPO geeft
+  // de laatste 50 nummers. Wat NPO oversloeg (een storing, of twee keer hetzelfde nummer gemeld) komt uit het
+  // schema van de Top 2000, met "rond" voor de tijd.
+  const PAST_FIRST = 5, PAST_MORE = 10;
+  let pastMax = PAST_FIRST, pastKey = "", pastRows = new Map();
+  function pastSongs() {
+    const entry = (t) => {
+      const song = findSong(t, t.start);
+      return { song, id: song ? song.key : keyOf(t.artist, t.title), title: t.title, artist: t.artist, time: t.start };
+    };
+    const known = (now.played || []).filter((t) => t.start <= now.heardAt).map(entry);
+    const live = now.kind === "music" ? entry({ artist: now.artist, title: now.title, nr: now.nr, start: Date.now() }) : null;
+    // Bovenaan het nummer van nu (dat gaat er aan het eind weer af). Twee keer achter
+    // elkaar hetzelfde nummer gemeld: één rij, met het vroegste begin.
+    const list = live ? [live] : [];
+    for (const e of known.slice(live ? Math.max(0, known.findIndex((x) => x.id === live.id)) : 0)) {
+      const last = list[list.length - 1];
+      if (last && last.id === e.id) last.time = e.time;
+      else list.push(e);
+    }
+    const out = [];
+    list.forEach((e, i) => {
+      const newer = list[i - 1];
+      if (newer && newer.song && e.song) {
+        for (let p = newer.song.pos + 1; p < e.song.pos; p++) {
+          const s = byPos.get(p);        // geplande tijden kloppen op ~2,5 min na
+          if (!s || s.time < e.time - 180e3 || s.time > newer.time + 180e3) continue;
+          out.push({ song: s, id: s.key, time: Math.min(newer.time, Math.max(e.time, s.time)), about: true });
+        }
+      }
+      if (e !== live) out.push(e);
+    });
+    return out;
+  }
+  function renderPast() {
+    const box = $("past"), list = now.played || [];
+    box.hidden = !list.length;
+    if (!box.open || !list.length) return;
+    const key = [chartAt, list[0].start, list.length, list.filter((t) => t.start <= now.heardAt).length, now.kind === "music" && keyOf(now.artist, now.title), pastMax].join("|");
+    if (key === pastKey) return;
+    pastKey = key;
+    const all = pastSongs(), rows = new Map();
+    for (const e of all) {
+      const id = `${e.id}|${e.time}`, fans = fansOf(e.song);
+      const time = (e.about ? "rond " : "") + fmtTime.format(e.time), by = fans.length > 0 && `★ Favoriet van ${names(fans)}`;
+      rows.set(id, pastRows.get(id) || (e.song ? songRow(e.song, "", time, by)
+        : el("div", "row plain", el("span", "row-text", el("b", "", e.title), el("small", "", e.artist)), el("span", "row-side", time))));
+    }
+    pastRows = rows;
+    // Een rij die je opengeklapt hebt verdwijnt niet als er een nummer bij komt.
+    const nodes = [...rows.values()];
+    let n = pastMax;
+    nodes.forEach((d, i) => { if (d.open) n = Math.max(n, i + 1); });
+    // Alleen toevoegen en weghalen wat verandert: een open grafiek blijft staan zoals hij stond.
+    const target = $("pastList"), show = nodes.slice(0, n);
+    for (const d of [...target.children]) if (!show.includes(d)) d.remove();
+    show.forEach((d, i) => { if (target.children[i] !== d) target.insertBefore(d, target.children[i] || null); });
+    $("pastMore").hidden = nodes.length <= n;
+  }
+  $("past").addEventListener("toggle", () => { pastMax = PAST_FIRST; renderPast(); });
+  $("pastMore").addEventListener("click", () => { pastMax = $("pastList").children.length + PAST_MORE; renderPast(); });
+
   // ---------- favorieten van de groep ----------
   // Geweest: de uitzending is voorbij dit nummer (volgens wat er deze sessie voorbijkwam), of de
   // geplande tijd is ruim voorbij. Geplande tijden kloppen op ~2 min na (gemeten 25-12).
   let reached = Infinity;   // laagste positie die deze sessie voorbijkwam
   const isDone = (s) => s.pos > reached || (s.pos === reached && shownPos !== s.pos) || s.time + cfg.doneAfterMin * 60e3 < Date.now();
-  // Rijen per dag; elke rij klapt open voor het verhaal en de grafiek. who(s): namen onder de artiest.
+  // Eén nummer als rij: klapt open voor het verhaal en de grafiek. by: regel onder de artiest.
+  function songRow(s, state, side, by) {
+    const body = el("div", "about-body");
+    const d = el("details", "row" + (state ? " is-" + state : ""),
+      el("summary", "", el("span", "row-nr", String(s.pos)),
+        el("span", "row-text", el("b", "", s.title), el("small", "", s.artist), by && el("small", "row-who", by)),
+        el("span", "row-side", el("span", "", side), trend(s))), body);
+    d.dataset.pos = s.pos;
+    d.addEventListener("toggle", () => { if (d.open) fillAbout(body, s); });
+    return d;
+  }
+  // Rijen per dag. who(s): namen onder de artiest.
   function fillList(box, list, playing, who) {
     const open = new Set([...box.querySelectorAll("details[open]")].map((d) => +d.dataset.pos));
     const nodes = [];
     let day = "";
     for (const s of list) {
       if (dayWord(s.time) !== day) { day = dayWord(s.time); nodes.push(el("h3", "", day)); }
-      const st = s === playing ? "nu" : isDone(s) ? "geweest" : "", by = who(s);
-      const d = el("details", "row" + (st ? " is-" + st : ""),
-        el("summary", "", el("span", "row-nr", String(s.pos)),
-          el("span", "row-text", el("b", "", s.title), el("small", "", s.artist), by && el("small", "row-who", by)),
-          el("span", "row-side", el("span", "", st === "geweest" ? "✓ geweest" : st || fmtTime.format(s.time)), trend(s))));
-      const body = el("div", "about-body");
-      d.dataset.pos = s.pos;
-      d.append(body);
-      d.addEventListener("toggle", () => { if (d.open) fillAbout(body, s); });
+      const st = s === playing ? "nu" : isDone(s) ? "geweest" : "";
+      const d = songRow(s, st, st === "geweest" ? "✓ geweest" : st || fmtTime.format(s.time), who(s));
       if (open.has(s.pos)) d.open = true;
       nodes.push(d);
     }
@@ -459,7 +524,7 @@
   }
 
   // ---------- aan de slag ----------
-  function renderAll() { startDemo(); renderNow(); renderGroup(); }
+  function renderAll() { startDemo(); renderNow(); renderPast(); renderGroup(); }
   window.addEventListener("radiofix:now", (e) => {
     now = e.detail;
     renderAll();
