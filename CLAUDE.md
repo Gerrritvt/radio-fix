@@ -23,7 +23,7 @@ geef stappen voor mobiel (Chrome op Android, GitHub in de mobiele browser).
   het versienummer `?v=N` in `index.html` (6 plekken), `assetVersion` in `config.js`
   (voor de worklet-bestanden) **en** in `sw.js` (de `FILES`-lijst plus de `CACHE`-naam).
   GitHub Pages cachet 10 minuten. Zonder dit nummer laadde de telefoon de nieuwe HTML met
-  een oud script, en dan werkte niets meer. Huidige versie: **v14**.
+  een oud script, en dan werkte niets meer. Huidige versie: **v15**.
 - **Pushen vanuit Claude Code cloud**: alleen naar de eigen `claude/...`-werkbranch. Een push naar
   `main` of een andere branch wordt door de omgeving geweigerd (403). Live zetten gaat dus via
   een pull request die de gebruiker op de telefoon merget (GitHub in de mobiele browser).
@@ -66,7 +66,7 @@ geef stappen voor mobiel (Chrome op Android, GitHub in de mobiele browser).
   `analyse/` (opnemen, uitschrijven met Whisper, herhalingen zoeken, vingerafdrukken maken; zie
   `tools/analyse/LEESMIJ.md`).
 - `top2000.js` (v11): info over het nummer dat speelt (hoes, positie, stijger/daler, verhaal, verloop
-  sinds 1999) en "Jouw Top 2000" (aftellen, lijst, statistieken). **Los van het geluid**: luistert alleen
+  sinds 1999) en "Onze Top 2000" (aftellen, lijst, statistieken per persoon). **Los van het geluid**: luistert alleen
   naar het event `radiofix:now` dat `update()` in `app.js` verstuurt, en stuurt niets terug. De
   gebruiker wil dat de hoofdfunctie (hard/zacht) hierdoor niet verandert. Zie "Top 2000" hieronder.
 - `verhalen.js` (v11): korte, zelfgeschreven verhalen `[artiest, titel, jaar, verhaal]`. Geen teksten van NPO
@@ -255,17 +255,16 @@ Overige onderdelen:
     (`herhalingen.py` rond 16:31:30, 17:02:50, 17:04:34 en 17:05:46).
 
 ## Top 2000 (v11, gemeten op 25-12-2026)
-- **Eigen lijst**: staat sinds v12 op verzoek van de gebruiker vast in `config.js` (`top2000.mine`), sinds v14 met
-  voornaam (de repo is openbaar: geen achternaam, mailadres of mail erbij zetten). Een andere lijst kan via
-  `#mijntop=3-8-9&gemist=Artiest~Titel|...` of door de mail van NPO te plakken; die staat in
-  `localStorage` `radiofix.mijntop` en gaat voor. Gewist = `none: true` (dan komt de vaste lijst niet terug).
-- **Vrienden** (v14): `top2000.friends` in `config.js` (`{name, pos}`, alleen voornamen, op verzoek van de gebruiker;
-  de links naar de stemlijsten niet in de repo zetten). Per vriend het volgende nummer onder "Jouw volgende nummer", een
-  lijst "Nummers van je vrienden", een badge met de naam in de "Nu"-kaart en "Ook van ..." in de eigen lijst. Golan,
-  Ronald en Jur staan erin.
-  Een stemlijst lezen: `npo.nl/luister/stem/.../inzending/<id>` (host `npo.nl` staat toe in de omgeving `radio-fix`); naam en 35
-  nummers staan in de `self.__next_f`-data (`userName`, `tracks`). Koppelen aan de lijst op artiest en titel, en de rest
-  met de hand nalopen (schrijfwijze verschilt: "BelgiÎ", "It's All Coming Back To Me").
+- **Voor iedereen hetzelfde scherm** (v15, uitdrukkelijke wens van de gebruiker): "Onze Top 2000" met de favorieten
+  van Gerrit, Golan, Jur en Ronald, gelijkwaardig naast elkaar. **Geen** keuze "wie ben jij", geen inlog, geen lijst per
+  telefoon: ook wie geen lijst heeft gedeeld (bijv. een oom) ziet precies hetzelfde. Geef niemand een voorkeursplek in
+  tekst of code ("jouw", "je vrienden"). Oude sleutel `radiofix.mijntop` en links met `#mijntop=` worden genegeerd.
+- **Lijsten**: `top2000.people` in `config.js` (`{name, pos, missed}`), alleen voornamen (de repo is openbaar: geen
+  achternaam, mailadres, mail of link naar de stemlijst erbij zetten). Iemand erbij = een regel toevoegen; de rij "Per
+  persoon", de uitklapper met statistieken en de badge komen vanzelf.
+- **Een stemlijst lezen**: `npo.nl/luister/stem/.../inzending/<id>` (host `npo.nl` staat toe in de omgeving `radio-fix`);
+  naam en 35 nummers staan in de `self.__next_f`-data (`userName`, `tracks`). Koppelen aan de lijst op artiest en titel, en
+  de rest met de hand nalopen (schrijfwijze verschilt: "BelgiÎ", "It's All Coming Back To Me").
 - **Titel met positie**: `/api/tracks` geeft nu `"#1847: Dancing In The Street"`; de ICY-titel niet. `app.js`
   haalt de positie eraf (`nr`), anders gold hetzelfde nummer als "nieuw" en ging reclame te vroeg hard.
 - **Lijst**: `https://www.nporadio2.nl/api/charts/npo-radio-2-top-2000-van-2026-12-25` (1,6 MB, CORS OK): positie,
@@ -277,7 +276,7 @@ Overige onderdelen:
   controleren dat de positie van dit jaar klopt (52 van 52 willekeurige nummers gevonden).
 - **Grafiek**: as altijd 1 tot 2000 (wens van de gebruiker); inzoomen naar een gebied kan, nooit buiten 1-2000.
 - De verhalen van NPO staan alleen in de HTML van de `detailUrl`, zonder CORS: de app linkt ernaar.
-- **Volgend jaar**: `top2000` in `config.js` aanpassen (`edition`, `chartUrl`, `from`, `to`, `mine`).
+- **Volgend jaar**: `top2000` in `config.js` aanpassen (`edition`, `chartUrl`, `from`, `to`, `people`).
 
 ## Ontwikkelomgeving (Claude Code cloud)
 - De cloud-omgeving **`radio-fix`** staat `icecast.omroep.nl`, `www.nporadio2.nl` en
