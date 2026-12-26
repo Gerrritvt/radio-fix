@@ -62,8 +62,9 @@
   // ---------- het feestje ----------
   let party = null;   // { minimize, end } zolang er iets groot in beeld is
 
-  // people: [{ name, photo, colors }], names: "Golan & Jur", mini: element in de kaart met dezelfde gezichten.
-  function show({ people, names, title, artist, pos, mini }) {
+  // people: [{ name, photo, colors }], names: "Golan & Jur", mini: element in de kaart met dezelfde gezichten,
+  // example: uitproberen met ?feest=... (dit nummer speelt nu niet).
+  function show({ people, names, title, artist, pos, mini, example }) {
     stop();
     const still = calm(), timers = [];
     const later = (ms, fn) => timers.push(setTimeout(fn, ms));
@@ -71,7 +72,7 @@
     const canvas = el("canvas"), bg = el("div", "feest-bg"), rays = el("div", "feest-rays");
     const letters = [...names].map((c) => el("i", "", c === " " ? "\u00a0" : c));
     const song = el("p", "feest-song", el("b", "", title), el("span", "", `${artist} · nr. ${pos}`));
-    const top = el("p", "feest-top", "★ Favoriet van ★"), name = el("p", "feest-name" + (names.length > 7 ? " long" : ""), ...letters);
+    const top = el("p", "feest-top", example ? "★ Voorbeeld ★" : "★ Favoriet van ★"), name = el("p", "feest-name" + (names.length > 7 ? " long" : ""), ...letters);
     const pics = el("div", `feest-pics n${big.length}`, ...big);
     const box = el("div", "feest", bg, rays, el("div", "feest-mid", pics, top, name, song), canvas);
     box.setAttribute("aria-hidden", "true");      // de kaart zelf vertelt het al

@@ -88,12 +88,19 @@ function check(name, got, want) {
   await context.close();
 
   // Uitproberen via de link, tijdens een ander nummer.
-  ({ page, context, run, goTo, state } = await open("12:05:30", "?feest=bram,anna"));
+  ({ page, context, run, goTo, state } = await open("12:05:30", "?feest=bram,anna&x=1"));
   await run(1500);
   check("uitproberen: groot", await state(), /^groot: Anna & Bram \| wacht 2 \| Twee/);
   check("uitproberen: lijst blijft kloppen", await page.evaluate(() => document.getElementById("groupCount").textContent), "1 van 3 geweest");
+  // Het voorbeeld is een ander nummer: niet doen alsof het nummer dat speelt iemands favoriet is (klacht 26-12).
+  const tags = () => page.evaluate(() => { const e = document.querySelector("#t2k .t2k-tags"); return e && e.checkVisibility() ? e.innerText.replace(/\s+/g, " ").trim() : "-"; });
+  check("uitproberen: kaart zegt voorbeeld", `${await tags()} | ${await page.evaluate(() => document.querySelector(".feest-top").textContent)}`, "Voorbeeld van het feestje | ★ Voorbeeld ★");
+  check("uitproberen: uit de link", await page.evaluate(() => location.search), "?x=1");
   await run(20000);
   check("uitproberen: weer gewoon", await state(), /^- \| - \| Twee/);
+  check("uitproberen: kaart weer van dit nummer", await tags(), /^★ Favoriet van Cas Nr\. 19 /);
+  await page.reload(); await run(2500);
+  check("na vernieuwen: niet nog een keer", `${await state()} ${await tags()}`, /^- \| - \| Twee.*★ Favoriet van Cas Nr\. 19 /);
   await context.close();
 
   // Minder beweging op het toestel: rustig in beeld, geen confetti.
