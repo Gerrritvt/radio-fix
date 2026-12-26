@@ -1,6 +1,7 @@
 // Top 2000: info over het nummer dat nu speelt (ook als je nog niet op afspelen tikte), en de favorieten van de groep (v15).
 // Staat helemaal los van het geluid: dit bestand luistert alleen naar het bericht "radiofix:now"
-// uit app.js en stuurt niets terug. Gaat hier iets mis, dan speelt de radio gewoon door.
+// uit app.js en stuurt niets terug, behalve het uitzendschema (window.RadioSchema, een vangnet). Gaat hier iets mis, dan
+// speelt de radio gewoon door.
 // De lijsten staan in config.js (top2000.people). Iedereen ziet hetzelfde scherm: er is geen keuze "wie ben
 // jij" en geen lijst per telefoon.
 (() => {
@@ -45,6 +46,8 @@
     });
     byPos = new Map(songs.map((s) => [s.pos, s]));
     byKey = new Map(songs.map((s) => [s.key, s]));
+    // Uitzendschema voor het vangnet in app.js (npoMissing): dat kan het geluid alleen aanzetten, nooit zachter.
+    window.RadioSchema = songs.filter((s) => s.time).map((s) => ({ time: s.time, nr: s.pos, title: s.title, artist: s.artist })).sort((a, b) => a.time - b.time);
   }
   async function getJson(url) {
     const ctrl = new AbortController();
@@ -275,7 +278,7 @@
     const real = findSong(now), song = demo || real;   // demo: alleen de kaart en het feestje, de lijsten blijven kloppen
     const key = song ? song.key : "", fans = fansOf(song);
     shownPos = real ? real.pos : 0;
-    if (real && Date.now() > cfg.from && Date.now() < cfg.to) reached = Math.min(reached, real.pos);
+    if (real && !now.guess && Date.now() > cfg.from && Date.now() < cfg.to) reached = Math.min(reached, real.pos);
     if (key !== shownKey) {
       shownKey = key;
       $("hero").classList.toggle("fav", fans.length > 0);
@@ -308,7 +311,7 @@
     const key = song ? song.key : "";
     if (key !== partyKey) { partyKey = key; partyDone = false; feest.stop(); }
     const who = facesOf(song);
-    if (partyDone || !who.length || document.visibilityState !== "visible" || (!demo && now.inMs > 0)) return;
+    if (partyDone || !who.length || document.visibilityState !== "visible" || (!demo && (now.inMs > 0 || now.guess))) return;   // geschat nummer: geen feestje
     partyDone = true;
     const mini = el("div", "fav-pics", ...who.map(feest.face));
     $("t2k").classList.add("has-pics");
@@ -362,7 +365,7 @@
     const all = songsAt(everyone);
     $("groupFold").hidden = $("peopleNext").hidden = !all.length;
     if (!all.length) { $("nextUp").replaceChildren(el("p", "muted", "De Top 2000 wordt opgehaald…")); return; }
-    const playing = now.kind === "music" && fansOf(current).length ? current : null;
+    const playing = now.kind === "music" && !now.guess && fansOf(current).length ? current : null;
     const next = all.find((s) => s !== playing && !isDone(s));
     const up = [];
     if (playing) up.push(el("p", "next-now", `★ ${now.playing ? "Je hoort nu" : "Nu op de radio:"} een favoriet van ${names(fansOf(playing))}`));

@@ -31,6 +31,10 @@ window.RADIO_CONFIG = {
   streamDelayMaxSec: 32,
   // Zo lang na startdatetime hoor je een nummer meestal echt beginnen. Alleen voor het feestje bij een favoriet.
   heardAfterSec: 30,
+  // Vangnet tijdens de Top 2000: zoveel seconden nadat een nummer volgens het schema had moeten beginnen en NPO nog niets
+  // meldt, gaat het geluid aan (npoMissing in app.js). Gemeten 26-12 (74 nummers): binnen een uur begon een nummer hooguit
+  // 75 s later dan verwacht, het eerste na het nieuws hooguit 103 s.
+  planGraceSec: { sameHour: 90, afterNews: 150 },
   // Zoveel seconden na startdatetime begint een nummer minstens aan de live-kant (gemeten 25-12: 2 tot
   // 16 s). Voorzichtig op 0. Alleen gebruikt tijdens herkende reclame.
   trackLiveLagSec: 0,
@@ -152,5 +156,5 @@ window.RADIO_CONFIG = {
   },
 
   // Zelfde nummer als ?v= in index.html: voor de bestanden van de AudioWorklet.
-  assetVersion: 18,
+  assetVersion: 19,
 };

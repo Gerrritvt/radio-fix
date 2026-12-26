@@ -23,7 +23,11 @@ geef stappen voor mobiel (Chrome op Android, GitHub in de mobiele browser).
   het versienummer `?v=N` in `index.html` (8 plekken), `assetVersion` in `config.js`
   (voor de worklet-bestanden) **en** in `sw.js` (de `FILES`-lijst plus de `CACHE`-naam).
   GitHub Pages cachet 10 minuten. Zonder dit nummer laadde de telefoon de nieuwe HTML met
-  een oud script, en dan werkte niets meer. Huidige versie: **v18**.
+  een oud script, en dan werkte niets meer. Huidige versie: **v19**.
+- **Zelf vernieuwen (v19)**: komt de app terug in beeld, dan zoekt hij naar een nieuwe versie en herlaadt zodra de radio niet speelt
+  (`renew()` onderin `app.js`, vergelijkt `assetVersion` met de cachenaam `radiofix-vN`). Tot v18 bleef een app op het startscherm
+  de oude versie tonen tot hij echt opnieuw werd geopend. Herkennen: v17 en later zegt vóór het afspelen "Tik op afspelen om te
+  luisteren", ouder zegt "Gestopt".
 - **Pushen vanuit Claude Code cloud**: alleen naar de eigen `claude/...`-werkbranch. Een push naar
   `main` of een andere branch wordt door de omgeving geweigerd (403). Live zetten gaat dus via
   een pull request die de gebruiker op de telefoon merget (GitHub in de mobiele browser).
@@ -72,7 +76,7 @@ geef stappen voor mobiel (Chrome op Android, GitHub in de mobiele browser).
   `tools/analyse/LEESMIJ.md`).
 - `top2000.js` (v11): info over het nummer dat speelt (hoes, positie, stijger/daler, verhaal, verloop
   sinds 1999) en "Onze Top 2000" (aftellen, lijst, statistieken per persoon). **Los van het geluid**: luistert alleen
-  naar het event `radiofix:now` dat `update()` in `app.js` verstuurt, en stuurt niets terug. De
+  naar het event `radiofix:now` dat `update()` in `app.js` verstuurt, en stuurt alleen het uitzendschema terug (vangnet, v19). De
   gebruiker wil dat de hoofdfunctie (hard/zacht) hierdoor niet verandert. Zie "Top 2000" hieronder.
 - `verhalen.js` (v11): korte, zelfgeschreven verhalen `[artiest, titel, jaar, verhaal]`. Geen teksten van NPO
   overnemen.
@@ -96,6 +100,7 @@ geef stappen voor mobiel (Chrome op Android, GitHub in de mobiele browser).
    titels uit de stream, dan weet de app niet of er een nummer loopt: `dj` met `unsure`, en
    `decide()` zet het geluid **aan** ("Geen info over nummers: geluid aan"). Herkende reclame en
    "Stil tot volgende nummer" gaan voor. Net na het starten krijgt de app 10 s.
+   **NPO meldt niets terwijl er muziek is** (v19, `npoMissing()`): ook `unsure`, zie "Storing bij NPO" hieronder.
 5. Anders **DJ en tussendoor** (`dj`).
 
 `decide()` kiest het volume, in volgorde van voorrang:
@@ -123,6 +128,18 @@ het luisteren, dus het is het nummer dat je hoort als je nu tikt. De tracklijst 
 met de pagina in beeld, en meteen als je terugkomt op de pagina. De streams (geluid, ICY) starten pas bij afspelen. Tussen de nummers
 (o.a. ~11 min rond het hele uur) staat er het programma. De kaart blijft grijs (`data-kind="idle"`) tot er geluid is.
 Gemeten 26-12 met de echte bronnen: nummer in beeld 1,2 s na het openen (zonder iets bewaard te hebben).
+
+## Storing bij NPO: geen nummers gemeld (v19, gemeten 26-12-2026)
+Vanaf 17:37:35 meldden `/api/tracks`, de miniplayer en de titels in de stream (AAC en MP3) geen nummers meer, terwijl er gewoon muziek
+draaide (gecontroleerd met opnames en Whisper; om 17:54 nog steeds). v18 dacht dat de DJ praatte en zette muziek **zacht**.
+- **Vangnet** `npoMissing()` in `app.js`: het uitzendschema van de Top 2000 (`window.RadioSchema`, gezet door `top2000.js`) zegt wanneer
+  het volgende nummer had moeten beginnen. Meldt NPO 90 s later nog niets (eerste nummer na het nieuws: 150 s, `planGraceSec`), dan
+  gaat het geluid **aan** en toont de kaart "Waarschijnlijk nu" met het nummer uit het schema, ook vóór het afspelen. Het kan het
+  geluid alleen aanzetten, nooit zachter. Herkende reclame en de stil-knoppen gaan voor. Geen feestje bij een geschat nummer.
+- **Gemeten** (74 nummers, 11:26-17:37): binnen een uur begon een nummer hooguit 75 s later dan verwacht (schema plus de afwijking
+  van het laatst gemelde nummer), het eerste na het nieuws hooguit 103 s. Nagespeeld: 0 keer vals alarm, bij de storing na ~100 s hard.
+- Buiten de Top 2000 is er geen schema en dus geen vangnet. Idee: langer dan ~13 min geen nummer = geluid aan (langste gewone gat: 12 min).
+- `tools/e2e-storing.js` (nepklok) moet "Alles goed" geven.
 
 ## Reclame rond het nieuws (v13, gemeten 25-12-2026, Top 2000)
 **De klacht** ("ik hoor weer reclame op normaal volume", 25-12 om 21:59): het vaste nieuwsvenster
