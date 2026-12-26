@@ -28,6 +28,9 @@ function check(name, got, want) {
   const context = await browser.newContext({ ...devices["Pixel 7"], timezoneId: "Europe/Amsterdam", serviceWorkers: "block" });
   await context.route("**/icecast.omroep.nl/radio2-bb-mp3**", (r) => r.fulfill({ status: 200, body: mp3, headers: { "content-type": "audio/mpeg", "access-control-allow-origin": "*" } }));
   await context.route("**/icecast.omroep.nl/radio2-sb-aac**", (r) => r.abort());
+  // Voorbeeldvrienden in plaats van de echte uit config.js (17-20 staan in de nep-lijst).
+  await context.route("**/config.js*", (r) => r.fulfill({ status: 200, contentType: "text/javascript",
+    body: fs.readFileSync(require("path").join(__dirname, "../config.js"), "utf8") + '\nwindow.RADIO_CONFIG.top2000.friends = [{ name: "Anna", pos: [20, 18, 17] }, { name: "Bram", pos: [18, 19] }];' }));
   await context.route("**/www.nporadio2.nl/api/**", (r) => {
     const u = r.request().url(), ok = (o) => r.fulfill({ status: 200, headers: J, body: JSON.stringify(o) });
     if (u.includes("/api/tracks")) return ok(tracks);
@@ -51,7 +54,7 @@ function check(name, got, want) {
   await first.clock.install({ time: at("11:59:00") });
   await first.goto("http://localhost:8123/");
   await first.waitForTimeout(300); await first.clock.runFor(1500);
-  check("vaste lijst staat er vanzelf", String(await first.evaluate(() => document.getElementById("mineSetup").hidden && !document.getElementById("mineBody").hidden)), "true");
+  check("vaste lijst staat er vanzelf", String(await first.evaluate(() => document.getElementById("mineSetup").hidden && !document.getElementById("mineFold").hidden)), "true");
   await first.close();
   // De rest van de test gebruikt een eigen voorbeeldlijst: begin alsof de vaste lijst gewist is.
   await context.addInitScript(() => { if (!localStorage.getItem("radiofix.mijntop")) localStorage.setItem("radiofix.mijntop", JSON.stringify({ edition: "2026-12-25", none: true })); });
@@ -82,6 +85,8 @@ function check(name, got, want) {
   await page.waitForTimeout(300); await page.clock.runFor(1500);
   check("link: melding", await text("mineNote"), /4 nummers/);
   check("link uit de adresbalk", await page.evaluate(() => location.hash), "");
+  check("vrienden: elk het volgende nummer", await text("friendsNext"), /Volgende van je vrienden Anna I Would Die 4 U.*nr\. 18 over \d+ min Bram Dancing Queen ABBA · nr\. 19 over \d+ min/);
+  check("vrienden: samen in één lijst", await text("friendsCount"), "1 van 4 geweest");
   check("volgende", await text("nextUp"), /Dancing Queen ABBA · nr. 19 Over \d+ min?.* rond 12:00/);
   check("oud nummer telt als geweest", await text("mineCount"), "1 van 4 geweest");
   await page.reload(); await page.clock.runFor(1500);
@@ -90,7 +95,7 @@ function check(name, got, want) {
   await page.click("#play");
   await goTo("12:01:00");
   check("titel zonder positie", await text("title"), "Dancing Queen");
-  check("info in de kaart", await text("t2k"), /★ Jouw favoriet Nr\. 19 ＝/);
+  check("info in de kaart", await text("t2k"), /★ Jouw favoriet ★ Bram Nr\. 19 ＝/);
   check("geluid", await sound(), "Muziek/Normaal");
   await page.click("#about > summary"); await page.waitForTimeout(300);
   check("verloop", await text("aboutBody"), /Nummer 19 · Vorig jaar ook op 19 · uit 1976.*2026: nummer 19 · beste|2026: nummer 19/);
@@ -111,8 +116,12 @@ function check(name, got, want) {
   await goTo("12:09:00");
   check("andere schrijfwijze, via positie", await text("t2k"), /Nr\. 18 ▲ 12/);
   check("nu bezig", await text("nextUp"), /Je hoort nu een van jouw nummers.*Nieuwe Derde <b>x<\/b>/);
+  check("nummer van twee vrienden", await text("t2k"), /★ Anna en Bram/);
+  check("vrienden: nu bezig", await text("friendsNext"), /Anna I Would Die 4 U .* nu Bram I Would Die 4 U .* nu/);
   await page.evaluate(() => { for (const d of document.querySelectorAll("#mine details.sub")) d.open = true; });
   await page.waitForTimeout(300);
+  check("vriendenlijst met namen", await text("friendsList"), /Anna, Bram en Gerrit/);
+  check("eigen lijst: ook van", await text("mineList"), /Ook van Anna en Bram/);
   check("statistieken", await text("mineStats"), /4 van 6 haalden de lijst.*1 gestegen · 1 gedaald · 1 gelijk · 1 nieuw.*Gemist nummer/);
 
   // Lijst van NPO onbereikbaar en niets bewaard: de radio werkt gewoon.
@@ -128,6 +137,7 @@ function check(name, got, want) {
   await page.evaluate(() => { document.getElementById("statsFold").open = true; });
   await page.click("#mineForget"); await page.click("#mineForget");
   check("wissen", await text("mine"), /nog niet op deze telefoon/);
+  check("wissen: vrienden blijven", await text("friendsNext"), /Anna/);
   await page.reload(); await page.clock.runFor(1500);
   check("gewist blijft gewist", await text("mine"), /nog niet op deze telefoon/);
 

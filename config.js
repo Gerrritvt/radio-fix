@@ -85,6 +85,7 @@ window.RADIO_CONFIG = {
     // De lijst die standaard in "Jouw Top 2000" staat (op verzoek van de gebruiker vast in de app).
     // pos = posities in deze editie, missed = nummers die de lijst niet haalden.
     mine: {
+      name: "Gerrit",
       pos: [1898, 1749, 1144, 997, 902, 708, 676, 619, 613, 519, 489, 235, 223, 186, 161, 135, 94, 92, 69, 67, 58, 47, 44, 22, 19, 17, 9, 8, 3],
       missed: [
         { artist: "Coldplay", title: "Coloratura" },
@@ -95,8 +96,13 @@ window.RADIO_CONFIG = {
         { artist: "The Teskey Brothers", title: "Rain" },
       ],
     },
+    // Lijstjes van vrienden (op verzoek van de gebruiker, alleen voornamen): posities in deze editie.
+    friends: [
+      { name: "Golan", pos: [1827, 1738, 1221, 749, 745, 689, 586, 562, 549, 380, 379, 303, 293, 221, 175, 123, 87, 79, 73, 71, 55, 43, 38, 18, 15, 4] },
+      { name: "Ronald", pos: [1955, 1829, 1690, 1520, 1164, 958, 913, 825, 787, 777, 488, 484, 459, 354, 242, 133, 88, 64, 45, 43, 21, 4] },
+    ],
   },
 
   // Zelfde nummer als ?v= in index.html: voor de bestanden van de AudioWorklet.
-  assetVersion: 13,
+  assetVersion: 14,
 };
