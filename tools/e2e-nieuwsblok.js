@@ -113,8 +113,19 @@ const DJ = "DJ en tussendoor/Zachter", ADS = "Reclame/Zachter", NEWS = "Nieuws/N
       ["22:02:08", "start", ADS],
       ["22:04:20", "end", DJ],           // na het tweede blok komt geen nieuws meer
     ]),
-    scenario(browser, "zonder herkenning: het hele venster telt als nieuws", "21:56:00", [
-      ["21:59:00", null, NEWS],
+    // De klacht van 26-12: app geopend tijdens het blok na het nieuws. Tot v15 heette dat "Nieuws" en stond het hard.
+    scenario(browser, "pas tijdens het blok na het nieuws gestart: zacht", "22:02:30", [
+      ["22:02:40", null, DJ],
+      ["22:03:30", null, DJ],
+      ["22:04:20", "end", DJ],
+      ["22:04:51", null, MUSIC],
+    ]),
+    scenario(browser, "zonder herkenning: alleen het stuk dat zeker nieuws is", "21:56:00", [
+      ["21:59:00", null, DJ],
+      ["22:00:40", null, NEWS],
+      ["22:02:10", null, DJ],
+      ["22:04:00", null, DJ],
+      ["22:05:10", null, MUSIC],
     ], { detector: false }),
   ]);
   console.log(fails ? `\n${fails} FOUT(EN)` : "\nAlles goed");

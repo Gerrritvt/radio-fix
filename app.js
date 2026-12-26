@@ -21,7 +21,7 @@
   // ---------- instellingen ----------
   const SETTINGS_KEY = "radiofix.settings";
   const stored = (() => { try { return JSON.parse(localStorage.getItem(SETTINGS_KEY) || "{}") || {}; } catch { return {}; } })();
-  const settings = { duckLevel: 0.1, leveler: true, muteMin: 3, newsEveryH: 2, ...stored };
+  const settings = { duckLevel: 0.1, leveler: true, muteMin: 3, newsEveryH: 2, plainPlayer: 0, ...stored };
   settings.hear = { ...DEFAULT_HEAR, ...(stored.hear || {}) };
   delete settings.duckNews;   // instellingen van v6, vervangen door settings.hear
   delete settings.autoAd;
@@ -60,6 +60,7 @@
   bindChoice("duckLevel", "duckLevel");
   bindChoice("muteMin", "muteMin");
   bindChoice("newsEvery", "newsEveryH", () => { newsDecision = null; });
+  bindChoice("plainPlayer", "plainPlayer", () => { if (playing) { stop(); start(); } });
   $("leveler").checked = settings.leveler;
   $("leveler").addEventListener("change", (e) => {
     settings.leveler = e.target.checked;
@@ -72,29 +73,76 @@
   let now = { kind: "dj", title: "", artist: "" };
   let overrideUntil = 0;
   let playing = false;
+  let starting = false;
+
+  // ---------- welke speler ----------
+  // Gewoon: <audio> speelt de stream, Web Audio regelt het volume en luistert mee (Android).
+  // Eigen (speler.js): voor toestellen waar dat niet werkt. Op een iPhone is audio.volume alleen-lezen en
+  // komt een live stream in <audio> niet door Web Audio heen: alles bleef daar op normaal volume, ook
+  // reclame. Zekerheid voor andere toestellen: komt er na een paar seconden afspelen nog geen
+  // geluid in Web Audio binnen (checkSignal), dan stapt de app ook over op de eigen speler.
+  // Lukt ook dat niet: <audio> zonder Web Audio. Muziek gaat altijd voor.
+  const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  let volumeWorks = true;             // is audio.volume te regelen? (iOS: nee, blijft of springt terug naar 1)
+  {
+    const probe = document.createElement("audio");
+    const check = () => { if (probe.volume !== 0.5) volumeWorks = false; };
+    probe.volume = 0.5; check(); setTimeout(check, 300);
+  }
+  let needOwn = new URLSearchParams(location.search).get("speler") === "eigen";   // ?speler=eigen: om te testen
+  const wantOwn = () => !settings.plainPlayer && !!window.RadioSpeler && (needOwn || isIOS || !volumeWorks);
+  let player = null;                  // StreamPlayer als de eigen speler het geluid levert
+  const deviceName = () => {
+    const ua = navigator.userAgent, v = /(?:OS|Android) (\d+(?:[._]\d+)?)/.exec(ua);
+    return (isIOS ? "iPhone/iPad" : /Android/.test(ua) ? "Android" : "ander toestel") + (v ? " " + v[1].replace("_", ".") : "");
+  };
 
   // ---------- audio-keten (volume gelijk trekken) ----------
   let ctx = null, source = null, compressor = null, makeup = null, master = null;
   let webAudioOk = false;
 
+  let graphKind = "";                 // "gewoon" (vanuit <audio>) of "eigen" (vanuit speler.js)
+  let meter = null, quiet = null;     // meter: komt er geluid binnen? quiet: stille uitgang naar de luidspreker
+  let signalSeen = false;
+
+  // De keten achter de bron, voor beide spelers gelijk.
+  function buildGraph(kind, context, input, output) {
+    ctx = context;
+    source = input;
+    graphKind = kind;
+    compressor = ctx.createDynamicsCompressor();
+    compressor.threshold.value = -24;
+    compressor.knee.value = 12;
+    compressor.ratio.value = 4;
+    compressor.attack.value = 0.01;
+    compressor.release.value = 0.3;
+    makeup = ctx.createGain();
+    makeup.gain.value = 1.4;
+    master = ctx.createGain();
+    master.connect(output);
+    meter = ctx.createAnalyser();
+    quiet = ctx.createGain();
+    quiet.gain.value = 0;
+    meter.connect(quiet).connect(ctx.destination);
+    webAudioOk = true;
+    applyLeveler();
+    setupDetector();
+  }
+
+  function closeGraph() {
+    if (player) { player.stop(); player = null; }
+    if (ctx) { try { source.disconnect(); master.disconnect(); ctx.close().catch(() => {}); } catch {} }
+    ctx = source = detector = null;
+    graphKind = "";
+    webAudioOk = false;
+    if (detectorState !== "niet beschikbaar") detectorState = "uit";
+  }
+
   function setupWebAudio() {
     if (ctx) return;
     try {
-      ctx = new (window.AudioContext || window.webkitAudioContext)();
-      source = ctx.createMediaElementSource(currentAudio);
-      compressor = ctx.createDynamicsCompressor();
-      compressor.threshold.value = -24;
-      compressor.knee.value = 12;
-      compressor.ratio.value = 4;
-      compressor.attack.value = 0.01;
-      compressor.release.value = 0.3;
-      makeup = ctx.createGain();
-      makeup.gain.value = 1.4;
-      master = ctx.createGain();
-      master.connect(ctx.destination);
-      webAudioOk = true;
-      applyLeveler();
-      setupDetector();
+      const context = new (window.AudioContext || window.webkitAudioContext)();
+      buildGraph("gewoon", context, context.createMediaElementSource(currentAudio), context.destination);
     } catch (err) {
       console.warn("Web Audio niet beschikbaar, val terug op gewoon afspelen", err);
       webAudioOk = false;
@@ -111,6 +159,7 @@
     } else {
       source.connect(master);
     }
+    source.connect(meter);
     if (detector) source.connect(detector);
   }
 
@@ -194,10 +243,12 @@
       return;
     }
     detectorState = "laden";
+    const forCtx = ctx;
     try {
       const v = cfg.assetVersion;
       await ctx.audioWorklet.addModule(`detector-core.js?v=${v}`);
-      await ctx.audioWorklet.addModule(`detector-worklet.js?v=${v}`);
+      await forCtx.audioWorklet.addModule(`detector-worklet.js?v=${v}`);
+      if (ctx !== forCtx) return;     // intussen op een andere speler overgestapt
       const templates = builtin.map(({ id, role, threshold, frames }) => ({ id, role, threshold, frames }))
         .concat(learned.map(learnedTemplate));
       const node = new AudioWorkletNode(ctx, "jingle-detector", {
@@ -206,14 +257,13 @@
       });
       node.port.onmessage = (e) => onDetector(e.data);
       // Stille uitgang naar de luidspreker, zodat de browser de node blijft draaien.
-      const sink = ctx.createGain();
-      sink.gain.value = 0;
-      node.connect(sink).connect(ctx.destination);
+      node.connect(quiet);
       detector = node;
       source.connect(detector);
       detectorState = "actief";
       log(`Reclameherkenning gestart (${learned.length} reclames geleerd)`);
     } catch (err) {
+      if (ctx !== forCtx) return;
       console.warn("Reclameherkenning kon niet starten", err);
       detectorState = "niet beschikbaar";
       log("Reclameherkenning kon niet starten");
@@ -271,8 +321,12 @@
       // Zachtjes omlaag, snel weer omhoog: nooit muziek missen.
       const rampSec = target < master.gain.value ? 1.5 : 0.3;
       master.gain.linearRampToValueAtTime(target, t + rampSec);
-    } else {
+    } else if (volumeWorks) {
       currentAudio.volume = target;
+    } else {
+      // Het volume is hier niet te regelen, dempen wel. Alleen met het scherm aan: op de achtergrond kan een
+      // iPhone een gedempte pagina stilzetten, en dan zou het geluid niet meer terugkomen.
+      currentAudio.muted = target < 1 && document.visibilityState === "visible";
     }
   }
 
@@ -282,15 +336,19 @@
   // verstreken tijd op de klok min de tijd die het geluid echt gespeeld heeft.
   let playClockStart = 0;
   let srcSetAt = 0, startupMs = 0;    // tijd tussen verbinden en geluid: zoveel loop je extra achter
+  const playedSec = () => (player ? player.time() : currentAudio.currentTime);
   function stallMs() {
     if (!playing || !playClockStart) return 0;
-    const s = Math.round(Date.now() - playClockStart - currentAudio.currentTime * 1000);
+    const s = Math.round(Date.now() - playClockStart - playedSec() * 1000);
     return Math.max(0, Math.min(s, 10 * 60 * 1000));
   }
-  function onPlaying() {
-    if (playClockStart) return;
-    playClockStart = Date.now() - currentAudio.currentTime * 1000;
+  function startClock() {
+    playClockStart = Date.now() - playedSec() * 1000;
     startupMs = Math.max(0, Math.min(playClockStart - srcSetAt, 15000));
+  }
+  function onPlaying() {
+    if (playClockStart || player) return;
+    startClock();
   }
   function setStreamSrc(el) {
     playClockStart = 0;
@@ -299,9 +357,37 @@
   }
 
   async function start() {
+    if (starting) return;
+    starting = true;
+    lastTarget = null;
+    signalSeen = false;
+    try {
+      if (wantOwn()) {
+        try { await startOwn(); } catch (err) {
+          console.warn("Eigen speler lukt niet, terug naar gewoon afspelen", err);
+          log(`Eigen speler lukt niet (${err.message})`);
+          await startPlain();
+        }
+      } else if (settings.plainPlayer) await startPlain();
+      else await startElement();
+    } finally {
+      starting = false;
+    }
+    playing = true;
+    playStartedAt = Date.now();
+    marks = [];
+    detectorSince = liveNow();
+    log(`Speler: ${player ? "eigen" : webAudioOk ? "gewoon" : "eenvoudig"} · ${deviceName()}`);
+    if ("mediaSession" in navigator && player) navigator.mediaSession.playbackState = "playing";
+    startIcy();
+    pollNowPlaying();
+    update();
+  }
+
+  async function startElement() {
     // Probeer eerst mét CORS (nodig voor volume gelijk trekken en reclame herkennen).
     // Lukt dat niet, dan zonder: afspelen gaat altijd voor.
-    lastTarget = null;
+    if (graphKind === "eigen") { closeGraph(); currentAudio.srcObject = null; }
     if (!ctx) currentAudio.crossOrigin = "anonymous";
     setStreamSrc(currentAudio);
     if (currentAudio.crossOrigin) setupWebAudio();
@@ -310,29 +396,116 @@
       await currentAudio.play();
     } catch (err) {
       console.warn("Afspelen met CORS mislukt, probeer zonder", err);
-      await startWithoutCors();
+      await startPlain();
     }
-    playing = true;
-    playStartedAt = Date.now();
+  }
+
+  // <audio> zonder Web Audio. Zonder CORS levert Web Audio stilte op, dus dan eromheen.
+  async function startPlain() {
+    const bound = graphKind === "gewoon";      // dit element zit vast aan de oude audio-keten
+    closeGraph();
+    if (bound) {
+      const fresh = currentAudio.cloneNode();
+      currentAudio.replaceWith(fresh);
+      rebindAudio(fresh);
+    }
+    // Hetzelfde element houden als het kan: een iPhone laat alleen dat element spelen zonder nieuwe tik.
+    currentAudio.srcObject = null;
+    currentAudio.removeAttribute("crossorigin");
+    currentAudio.muted = false;
+    setStreamSrc(currentAudio);
+    await currentAudio.play();
+  }
+
+  // Eigen speler. viaElement: het geluid gaat via een MediaStream naar <audio>, zodat een iPhone doorspeelt
+  // met het scherm uit en de knoppen op het vergrendelscherm toont. Alles vóór de eerste await moet
+  // direct na de tik gebeuren, anders weigert een iPhone geluid.
+  async function startOwn(viaElement = true) {
+    try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch {}
+    if (graphKind !== "eigen" || ctx.state === "closed") {
+      const bound = graphKind === "gewoon";
+      closeGraph();
+      const context = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 48000 });
+      const out = viaElement ? context.createMediaStreamDestination() : context.destination;
+      buildGraph("eigen", context, context.createGain(), out);
+      ownStream = viaElement ? out.stream : null;
+      if (bound && viaElement) {
+        const fresh = currentAudio.cloneNode();
+        fresh.removeAttribute("src");
+        currentAudio.replaceWith(fresh);
+        rebindAudio(fresh);
+      }
+    }
+    if (player) player.stop();
+    const own = player = new window.RadioSpeler.StreamPlayer({
+      ctx, out: source, url: cfg.streamUrl,
+      onStart: (connectedAt) => {
+        if (player !== own) return;
+        srcSetAt = connectedAt;
+        startClock();
+        if (playing) log("Stream weer verbonden");
+      },
+      onLost: () => { if (playing && player === own) log("Stream onderbroken: opnieuw verbinden"); },
+    });
+    playClockStart = 0;
+    const resumed = ctx.resume();
+    if (ownStream) {
+      currentAudio.removeAttribute("src");
+      currentAudio.muted = false;
+      currentAudio.srcObject = ownStream;
+      currentAudio.play().catch((err) => {
+        // Via <audio> mag niet: dan rechtstreeks naar de luidspreker.
+        if (player !== own || !ctx) return;
+        console.warn("MediaStream afspelen lukt niet", err);
+        master.disconnect();
+        master.connect(ctx.destination);
+      });
+    }
+    await own.start();
+    await Promise.race([resumed, new Promise((ok) => setTimeout(ok, 3000))]);
+    if (ctx.state !== "running") throw new Error("geluid geblokkeerd");
+  }
+  let ownStream = null;
+
+  // Regelt Web Audio het geluid van <audio> wel echt? Speelt de stream al even, maar komt er niets binnen, dan
+  // gaat het geluid eromheen (of is het stil): overstappen op de eigen speler.
+  const meterBuf = new Float32Array(2048);
+  async function checkSignal() {
+    if (signalSeen || starting || !playing || player || !webAudioOk || settings.plainPlayer) return;
+    if (ctx.state !== "running") { ctx.resume().catch(() => {}); return; }
+    meter.getFloatTimeDomainData(meterBuf);
+    if (meterBuf.some((v) => v !== 0)) { signalSeen = true; return; }
+    if (currentAudio.currentTime < 5 || !window.RadioSpeler) return;
+    log("Volume regelen lukt niet met de gewone speler: overstappen");
+    needOwn = true;
+    starting = true;
+    const old = currentAudio;
+    try {
+      old.pause();
+      await startOwn(false);
+    } catch (err) {
+      if (!playing) return;           // intussen gestopt
+      console.warn("Overstappen lukt niet", err);
+      log(`Eigen speler lukt niet (${err.message})`);
+      await startPlain().catch((e) => console.warn(e));
+    } finally {
+      starting = false;
+    }
+    lastTarget = null;
     marks = [];
     detectorSince = liveNow();
-    startIcy();
-    pollNowPlaying();
     update();
   }
 
-  async function startWithoutCors() {
-    // Zonder CORS levert Web Audio stilte op, dus dan buiten Web Audio om.
-    if (ctx) { try { source.disconnect(); master.disconnect(); await ctx.close(); } catch {} }
-    webAudioOk = false;
-    ctx = null;
-    const fresh = currentAudio.cloneNode();
-    fresh.removeAttribute("crossorigin");
-    currentAudio.replaceWith(fresh);
-    rebindAudio(fresh);
-    setStreamSrc(fresh);
-    await fresh.play();
-  }
+  // Terug in beeld, bijvoorbeeld na een telefoongesprek: geluid weer aan de gang helpen.
+  document.addEventListener("visibilitychange", () => {
+    if (!playing) return;
+    if (!webAudioOk && !volumeWorks) { lastTarget = null; update(); }
+    if (document.visibilityState !== "visible" || !player || !ctx) return;
+    if (ctx.state !== "running") ctx.resume().catch(() => {});
+    if (ownStream && currentAudio.paused) currentAudio.play().catch(() => {});
+    player.hurry();
+  });
 
   function rebindAudio(el) {
     currentAudio = el;
@@ -342,10 +515,17 @@
   rebindAudio(currentAudio);
 
   function stop() {
+    playing = false;
     currentAudio.pause();
+    if (player) {
+      player.stop();
+      player = null;
+      currentAudio.srcObject = null;
+      if (ctx) ctx.suspend().catch(() => {});
+      if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "paused";
+    }
     currentAudio.removeAttribute("src");
     currentAudio.load();
-    playing = false;
     playClockStart = 0;
     autoAdUntil = 0;
     stopIcy();
@@ -354,10 +534,11 @@
 
   let retryTimer = null;
   function onAudioError() {
-    if (!playing) return;
+    if (!playing || player) return;
     // Stream onderbroken (slecht bereik?): opnieuw proberen.
     clearTimeout(retryTimer);
     retryTimer = setTimeout(() => {
+      if (!playing || player) return;
       setStreamSrc(currentAudio);
       currentAudio.play().catch(() => {});
     }, 2000);
@@ -639,7 +820,9 @@
   //  - na een startjingle is het reclame, en daarna komt er geen nieuws meer;
   //  - nog geen jingle gehoord? Dan vóór cfg.news.fallbackSec nog geen nieuws, daarna wel (er zijn uren
   //    zonder reclame vóór het nieuws).
-  // Luistert de herkenning niet mee, of pas sinds kort, dan telt het hele venster.
+  //  - pas gestart na cfg.news.listenBySec? Dan kan het blok na het nieuws al bezig zijn, en de startjingle
+  //    is dan gemist: geen nieuws (tot v15 heette dat stuk reclame "Nieuws" en stond het hard);
+  //  - luistert de herkenning helemaal niet mee, dan alleen het stuk dat zeker nieuws is (cfg.news.blindToSec).
   function newsNow(tLive, base) {
     const n = cfg.news;
     const from = base - n.blockBeforeSec * 1000;
@@ -649,9 +832,11 @@
     const end = seen.find((m) => m.role === "end" && m.at < base + n.endBeforeSec * 1000 && !(late && late.at < m.at));
     if (end) return tLive < end.at + n.maxSec * 1000 && !seen.some((m) => m.role === "start" && m.at > end.at);
     if (seen.some((m) => m.role === "start")) return false;
-    const listening = webAudioOk && (detectorState === "actief" || detectorState === "laden") &&
-      detectorSince <= base + n.listenFromSec * 1000;
-    return !listening || tLive >= base + n.fallbackSec * 1000;
+    if (tLive < base + n.fallbackSec * 1000) return false;
+    const listening = webAudioOk && (detectorState === "actief" || detectorState === "laden");
+    // Vroeg genoeg begonnen met luisteren: dan was de startjingle van het blok na het nieuws gehoord.
+    if (listening) return detectorSince <= base + n.listenBySec * 1000;
+    return tLive < base + n.blindToSec * 1000;
   }
 
   // Nieuws hoogstens één keer per settings.newsEveryH uur.
@@ -803,7 +988,7 @@
     $("title").textContent = title;
     $("artist").textContent = artist || "";
     let status = d.reason;
-    if (!playing) status = "Gestopt";
+    if (!playing) status = starting ? "Verbinden…" : "Gestopt";
     else if (!d.duck && d.reason === KINDS[d.kind].label) {
       // Staat aan: iets nuttigers laten zien dan nog een keer de naam.
       if (d.kind === "music") status = programme ? programme.name + (programme.presenters ? ` · ${programme.presenters}` : "") : "NPO Radio 2";
@@ -895,7 +1080,9 @@
     try { navigator.mediaSession.setActionHandler("previoustrack", () => cancelMutes()); } catch {}
   }
 
-  setInterval(update, 1000);
+  setInterval(() => { update(); checkSignal(); }, 1000);
+  // De decoder alvast ophalen, zodat afspelen na de tik meteen begint.
+  if (wantOwn()) window.RadioSpeler.loadDecoder().catch((err) => console.warn(err));
   // Tracklijst alleen vaak ophalen als de radio speelt.
   setInterval(() => { if (playing) pollNowPlaying(); }, cfg.pollMs);
   setInterval(pollProgramme, 60 * 1000);

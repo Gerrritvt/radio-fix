@@ -70,7 +70,9 @@ window.RADIO_CONFIG = {
 
   // Wanneer binnen het nieuwsvenster (schedule) is het echt nieuws? Zie newsNow() in app.js.
   // Seconden t.o.v. het hele uur (live-kant), behalve maxSec (vanaf de eindjingle).
-  news: { blockBeforeSec: 300, endBeforeSec: 170, maxSec: 200, listenFromSec: 0, fallbackSec: 20 },
+  // listenBySec: pas later begonnen met luisteren? Dan weet de app niet of het blok na het nieuws al bezig is
+  // (vroegste start daarvan 25/26-12: rond hh:+1:30). blindToSec: zonder herkenning telt nieuws tot hier.
+  news: { blockBeforeSec: 300, endBeforeSec: 170, maxSec: 200, fallbackSec: 20, listenBySec: 75, blindToSec: 90 },
 
   // Top 2000 (top2000.js): info per nummer en de lijsten van de groep. Heeft geen invloed op het geluid.
   // from/to: de uitzending, met wat marge. doneAfterMin: zoveel minuten na de geplande tijd geldt
@@ -145,5 +147,5 @@ window.RADIO_CONFIG = {
   },
 
   // Zelfde nummer als ?v= in index.html: voor de bestanden van de AudioWorklet.
-  assetVersion: 15,
+  assetVersion: 16,
 };
