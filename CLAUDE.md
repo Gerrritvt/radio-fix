@@ -23,7 +23,7 @@ geef stappen voor mobiel (Chrome op Android, GitHub in de mobiele browser).
   het versienummer `?v=N` in `index.html` (7 plekken), `assetVersion` in `config.js`
   (voor de worklet-bestanden) **en** in `sw.js` (de `FILES`-lijst plus de `CACHE`-naam).
   GitHub Pages cachet 10 minuten. Zonder dit nummer laadde de telefoon de nieuwe HTML met
-  een oud script, en dan werkte niets meer. Huidige versie: **v16**.
+  een oud script, en dan werkte niets meer. Huidige versie: **v17**.
 - **Pushen vanuit Claude Code cloud**: alleen naar de eigen `claude/...`-werkbranch. Een push naar
   `main` of een andere branch wordt door de omgeving geweigerd (403). Live zetten gaat dus via
   een pull request die de gebruiker op de telefoon merget (GitHub in de mobiele browser).
@@ -76,7 +76,7 @@ geef stappen voor mobiel (Chrome op Android, GitHub in de mobiele browser).
   gebruiker wil dat de hoofdfunctie (hard/zacht) hierdoor niet verandert. Zie "Top 2000" hieronder.
 - `verhalen.js` (v11): korte, zelfgeschreven verhalen `[artiest, titel, jaar, verhaal]`. Geen teksten van NPO
   overnemen.
-- `tools/e2e-top2000.js` (v11, nepklok): moet "Alles goed" geven.
+- `tools/e2e-top2000.js` (v11, nepklok; v17: ook het nummer vóór het afspelen): moet "Alles goed" geven.
 - `sw.js`: service worker. Network-first met `cache: "no-cache"`; de stream en de NPO-API
   worden nooit gecachet.
 - `manifest.webmanifest` en `icons/`: maken de app installeerbaar ("Toevoegen aan startscherm").
@@ -114,6 +114,13 @@ Instellingen in `localStorage` `radiofix.settings` (`hear`, `hearV`, `newsEveryH
 `leveler`). De v6-sleutels `duckNews` en `autoAd` worden genegeerd. `hearV: 2` (v10): bewaarde
 instellingen zonder `hearV` krijgen eenmalig weer en verkeer aan (tot v9 standaard uit, en dat
 werd mee bewaard); daarna blijft een eigen keuze staan.
+
+**Nog niet op afspelen getikt (v17, wens van de gebruiker)**: de "Nu"-kaart toont meteen bij het laden het nummer dat nu op de
+radio is ("Nu op Radio 2"), met positie, hoes, "Over ..." en de favorieten. `computeNow()` rekent met dezelfde vertraging als bij
+het luisteren, dus het is het nummer dat je hoort als je nu tikt. De tracklijst wordt dan elke 10 s opgehaald (`idlePollMs`), alleen
+met de pagina in beeld, en meteen als je terugkomt op de pagina. De streams (geluid, ICY) starten pas bij afspelen. Tussen de nummers
+(o.a. ~11 min rond het hele uur) staat er het programma. De kaart blijft grijs (`data-kind="idle"`) tot er geluid is.
+Gemeten 26-12 met de echte bronnen: nummer in beeld 1,2 s na het openen (zonder iets bewaard te hebben).
 
 ## Reclame rond het nieuws (v13, gemeten 25-12-2026, Top 2000)
 **De klacht** ("ik hoor weer reclame op normaal volume", 25-12 om 21:59): het vaste nieuwsvenster
@@ -223,7 +230,7 @@ Overige onderdelen:
 - **Tracklijst**: `https://www.nporadio2.nl/api/tracks` geeft
   `{data:[{artist,title,startdatetime,enddatetime,...}]}`, nieuwste eerst. De tijden zijn
   Nederlandse lokale tijd zonder tijdzone; `parseNpoTime()` rekent ze om. CORS werkt.
-  **v9: de app vraagt hem elke 3 s op met een unieke `?t=`** (alleen tijdens afspelen), voegt elke
+  **v9: de app vraagt hem elke 3 s op met een unieke `?t=`** (tijdens afspelen; v17: daarbuiten elke 10 s), voegt elke
   lijst samen met wat hij al had (`trackMap`, op `startdatetime`, na een uur vergeten) en houdt bij
   een fout de oude lijst. Daarvoor (v8): elke 5 s via de CDN, en bij een fout `tracks = []`.
   - **CDN**: `cache-control: public, s-maxage=15, max-age=5`, header `x-cache-status` HIT/MISS/STALE.

@@ -1,5 +1,5 @@
 // Scenariotest voor top2000.js (v11): positie in de titel ("#19: ..."), info over het nummer,
-// favorieten van de groep (voor iedereen hetzelfde scherm), afvinken, en: het geluid gaat door als NPO's lijst
+// favorieten van de groep (voor iedereen hetzelfde scherm), afvinken, het nummer al vóór het afspelen (v17), en: het geluid gaat door als NPO's lijst
 // onbereikbaar is. Nepklok, nep-lijst (verzonnen favorieten), nep-streams.
 // Start eerst: python3 -m http.server 8123 (in de repo). Gebruik: node tools/e2e-top2000.js stukje.mp3
 const fs = require("fs");
@@ -123,6 +123,25 @@ function check(name, got, want) {
   check("Bram: zelfde opzet", await fold("Bram"), /^Bram 1 van 2 geweest 2 van 2 haalden de lijst.*Nummers .*Ook van Anna/);
   check("Cas: ook met één nummer", await fold("Cas"), /^Cas 0 van 1 geweest 1 van 1 haalden de lijst.*Slot Vierde/);
 
+  // v17: nog niet op afspelen getikt, dan staat het nummer dat nu op de radio is er al, met info, en het loopt mee.
+  await page.reload(); await page.waitForTimeout(300); await page.clock.runFor(500);
+  check("voor afspelen: nummer", `${await text("kindText")} | ${await text("title")} | ${await text("artist")}`, "Nu op Radio 2 | I Would Die For You | Prince");
+  check("voor afspelen: info", await text("t2k"), /★ Favoriet van Anna en Bram Nr\. 18 ▲ 12/);
+  check("voor afspelen: over dit nummer", await text("about"), /^Over I Would Die 4 U/);
+  check("voor afspelen: favoriet", await text("nextUp"), /^★ Nu op de radio: een favoriet van Anna en Bram/);
+  check("voor afspelen: uitleg", `${await text("statusText")} | ${await text("volBadge")}`, "Tik op afspelen om te luisteren | (verborgen)");
+  tracks.data.unshift({ artist: "Derde", title: "#17: Nieuwe", startdatetime: "2026-12-26T12:11:10", enddatetime: "2026-12-26T12:14:00" });
+  const asked = [];
+  page.on("request", (r) => asked.push(r.url()));
+  await goTo("12:11:30"); await page.waitForTimeout(300); await page.clock.runFor(12000); await page.waitForTimeout(300); await page.clock.runFor(1000);
+  check("voor afspelen: volgend nummer vanzelf", await text("title"), "Nieuwe");
+  check("voor afspelen: geen stream", String(asked.filter((u) => u.includes("icecast")).length), "0");
+  tracks.data.shift();
+  await goTo("12:15:00");
+  check("voor afspelen: tussen de nummers", `${await text("kindText")} | ${await text("title")} | ${await text("artist")}`, "Radio | NPO Radio 2 | Top 2000");
+  check("voor afspelen: info weg", await text("t2k"), "(verborgen)");
+
+  await page.clock.setSystemTime(at("12:09:30"));
   // Lijst van NPO onbereikbaar en niets bewaard: de radio werkt gewoon.
   chartDown = true;
   await page.evaluate(() => { localStorage.removeItem("radiofix.top2000"); });

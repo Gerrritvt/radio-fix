@@ -1,4 +1,4 @@
-// Top 2000: info over het nummer dat je nu hoort, en de favorieten van de groep (v15).
+// Top 2000: info over het nummer dat nu speelt (ook als je nog niet op afspelen tikte), en de favorieten van de groep (v15).
 // Staat helemaal los van het geluid: dit bestand luistert alleen naar het bericht "radiofix:now"
 // uit app.js en stuurt niets terug. Gaat hier iets mis, dan speelt de radio gewoon door.
 // De lijsten staan in config.js (top2000.people). Iedereen ziet hetzelfde scherm: er is geen keuze "wie ben
@@ -262,7 +262,7 @@
   // ---------- nu ----------
   let now = { playing: false, kind: "" }, current = null, shownKey = "", shownPos = 0;
   function findSong(d) {
-    if (!d.playing || d.kind !== "music") return null;
+    if (d.kind !== "music") return null;   // ook als je nog niet luistert: dan is dit het nummer op de radio
     const hit = byKey.get(keyOf(d.artist, d.title));
     if (hit) return hit;
     // Schrijfwijze verschilt soms ("I Would Die 4 U"): tijdens de uitzending telt het nummer in de titel.
@@ -299,9 +299,9 @@
   $("about").addEventListener("toggle", () => { if ($("about").open && current) fillAbout($("aboutBody"), current); });
 
   // ---------- favorieten van de groep ----------
-  // Geweest: de uitzending is voorbij dit nummer (volgens wat je deze sessie hoorde), of de
+  // Geweest: de uitzending is voorbij dit nummer (volgens wat er deze sessie voorbijkwam), of de
   // geplande tijd is ruim voorbij. Geplande tijden kloppen op ~2 min na (gemeten 25-12).
-  let reached = Infinity;   // laagste positie die je deze sessie hoorde
+  let reached = Infinity;   // laagste positie die deze sessie voorbijkwam
   const isDone = (s) => s.pos > reached || (s.pos === reached && shownPos !== s.pos) || s.time + cfg.doneAfterMin * 60e3 < Date.now();
   // Rijen per dag; elke rij klapt open voor het verhaal en de grafiek. who(s): namen onder de artiest.
   function fillList(box, list, playing, who) {
@@ -330,10 +330,10 @@
     const all = songsAt(everyone);
     $("groupFold").hidden = $("peopleNext").hidden = !all.length;
     if (!all.length) { $("nextUp").replaceChildren(el("p", "muted", "De Top 2000 wordt opgehaald…")); return; }
-    const playing = now.playing && now.kind === "music" && fansOf(current).length ? current : null;
+    const playing = now.kind === "music" && fansOf(current).length ? current : null;
     const next = all.find((s) => s !== playing && !isDone(s));
     const up = [];
-    if (playing) up.push(el("p", "next-now", `★ Je hoort nu een favoriet van ${names(fansOf(playing))}`));
+    if (playing) up.push(el("p", "next-now", `★ ${now.playing ? "Je hoort nu" : "Nu op de radio:"} een favoriet van ${names(fansOf(playing))}`));
     if (next) {
       const ms = next.time - Date.now();
       up.push(el("p", "next-label", `Volgende favoriet, van ${names(fansOf(next))}`), el("p", "next-title", next.title), el("p", "next-artist", `${next.artist} · nr. ${next.pos}`),

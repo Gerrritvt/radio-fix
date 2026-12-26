@@ -635,6 +635,7 @@
       programme = null;
     }
     $("programme").textContent = programme ? programme.name : "";
+    update();
   }
 
   // ---------- titels meelezen uit de stream (ICY) ----------
@@ -969,8 +970,10 @@
     hero.dataset.kind = playing ? d.kind : "idle";
     hero.classList.toggle("playing", playing);
     hero.classList.toggle("ducked", playing && d.duck);
-    $("kindIcon").setAttribute("href", "#" + (playing ? KINDS[d.kind].icon : "i-radio"));
-    $("kindText").textContent = playing ? KINDS[d.kind].label : "Radio";
+    // Nog niet aan het luisteren: laten zien welk nummer er nu op de radio is (dat hoor je als je op afspelen tikt).
+    const idleSong = !playing && d.kind === "music";
+    $("kindIcon").setAttribute("href", "#" + (playing || idleSong ? KINDS[d.kind].icon : "i-radio"));
+    $("kindText").textContent = playing ? KINDS[d.kind].label : idleSong ? "Nu op Radio 2" : "Radio";
     $("volBadge").hidden = !playing;
     $("volIcon").setAttribute("href", !d.duck ? "#i-vol" : level === 0 ? "#i-vol-off" : "#i-vol-low");
     $("volText").textContent = !d.duck ? "Normaal" : level === 0 ? "Stil" : "Zachter";
@@ -978,8 +981,12 @@
     $("play").setAttribute("aria-label", playing ? "Stoppen" : "Afspelen");
 
     let title, artist;
-    if (!playing) { title = "NPO Radio 2"; artist = programme ? programme.name : "Tik op afspelen"; }
-    else if (d.kind === "music") { title = now.title || "Muziek"; artist = now.artist; }
+    if (d.kind === "music") { title = now.title || "Muziek"; artist = now.artist; }
+    else if (!playing) {
+      title = "NPO Radio 2";
+      artist = programme ? programme.name + (programme.presenters ? ` met ${programme.presenters}` : "")
+        : tracksOkAt || tracksFailing ? "Live radio" : "Kijken wat er speelt…";
+    }
     else if (d.kind === "dj") { title = programme ? programme.name : "NPO Radio 2"; artist = programme && programme.presenters ? `met ${programme.presenters}` : "Tussen de nummers"; }
     else if (d.kind === "news") { title = "Nieuws"; artist = "NOS"; }
     else if (d.kind === "weather") { title = "Het weer"; artist = "Weerbericht"; }
@@ -988,7 +995,7 @@
     $("title").textContent = title;
     $("artist").textContent = artist || "";
     let status = d.reason;
-    if (!playing) status = starting ? "Verbinden…" : "Gestopt";
+    if (!playing) status = starting ? "Verbinden…" : "Tik op afspelen om te luisteren";
     else if (!d.duck && d.reason === KINDS[d.kind].label) {
       // Staat aan: iets nuttigers laten zien dan nog een keer de naam.
       if (d.kind === "music") status = programme ? programme.name + (programme.presenters ? ` · ${programme.presenters}` : "") : "NPO Radio 2";
@@ -1083,8 +1090,12 @@
   setInterval(() => { update(); checkSignal(); }, 1000);
   // De decoder alvast ophalen, zodat afspelen na de tik meteen begint.
   if (wantOwn()) window.RadioSpeler.loadDecoder().catch((err) => console.warn(err));
-  // Tracklijst alleen vaak ophalen als de radio speelt.
+  // Tracklijst alleen vaak ophalen als de radio speelt. Nog niet aan het luisteren: rustiger, en alleen als de
+  // pagina in beeld is, zodat er steeds staat wat er nu op de radio is.
+  const idleInView = () => !playing && document.visibilityState === "visible";
   setInterval(() => { if (playing) pollNowPlaying(); }, cfg.pollMs);
+  setInterval(() => { if (idleInView()) pollNowPlaying(); }, cfg.idlePollMs);
+  document.addEventListener("visibilitychange", () => { if (idleInView()) { pollNowPlaying(); pollProgramme(); } });
   setInterval(pollProgramme, 60 * 1000);
   pollNowPlaying();
   pollProgramme();

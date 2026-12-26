@@ -9,7 +9,9 @@
   <title>Radio Fix</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="style.css?v=16">
+  <!-- Alvast verbinden met NPO, zodat het nummer dat nu speelt er meteen staat. -->
+  <link rel="preconnect" href="https://www.nporadio2.nl" crossorigin>
+  <link rel="stylesheet" href="style.css?v=17">
 </head>
 <body>
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -47,13 +49,13 @@
         <img id="cover" class="cover" alt="" referrerpolicy="no-referrer" hidden>
         <div>
           <p id="title" class="title">NPO Radio 2</p>
-          <p id="artist" class="artist">Tik op afspelen</p>
+          <p id="artist" class="artist">Kijken wat er speelt…</p>
         </div>
       </div>
       <div id="t2k" class="t2k" hidden></div>
       <div class="hero-foot">
         <div class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
-        <p id="statusText" class="status">Gestopt</p>
+        <p id="statusText" class="status">Tik op afspelen om te luisteren</p>
         <button id="play" class="play" aria-label="Afspelen"><svg><use id="playIcon" href="#i-play"/></svg></button>
       </div>
     </section>
@@ -199,11 +201,11 @@
   </main>
 
   <audio id="audio" preload="none"></audio>
-  <script src="config.js?v=16"></script>
-  <script src="jingles.js?v=16"></script>
-  <script src="verhalen.js?v=16"></script>
-  <script src="top2000.js?v=16"></script>
-  <script src="speler.js?v=16"></script>
-  <script src="app.js?v=16"></script>
+  <script src="config.js?v=17"></script>
+  <script src="jingles.js?v=17"></script>
+  <script src="verhalen.js?v=17"></script>
+  <script src="top2000.js?v=17"></script>
+  <script src="speler.js?v=17"></script>
+  <script src="app.js?v=17"></script>
 </body>
 </html>
