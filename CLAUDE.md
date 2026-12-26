@@ -261,8 +261,8 @@ Overige onderdelen:
   `localStorage` `radiofix.mijntop` en gaat voor. Gewist = `none: true` (dan komt de vaste lijst niet terug).
 - **Vrienden** (v14): `top2000.friends` in `config.js` (`{name, pos}`, alleen voornamen, op verzoek van de gebruiker;
   de links naar de stemlijsten niet in de repo zetten). Per vriend het volgende nummer onder "Jouw volgende nummer", een
-  lijst "Nummers van je vrienden", een badge met de naam in de "Nu"-kaart en "Ook van ..." in de eigen lijst. Golan en
-  Ronald staan erin; de derde link (bedoeld voor Jur) bleek de lijst van Gerrit zelf. **Jur moet nog.**
+  lijst "Nummers van je vrienden", een badge met de naam in de "Nu"-kaart en "Ook van ..." in de eigen lijst. Golan,
+  Ronald en Jur staan erin.
   Een stemlijst lezen: `npo.nl/luister/stem/.../inzending/<id>` (host `npo.nl` staat toe in de omgeving `radio-fix`); naam en 35
   nummers staan in de `self.__next_f`-data (`userName`, `tracks`). Koppelen aan de lijst op artiest en titel, en de rest
   met de hand nalopen (schrijfwijze verschilt: "BelgiÎ", "It's All Coming Back To Me").
