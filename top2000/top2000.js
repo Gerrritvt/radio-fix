@@ -2,13 +2,35 @@
 // Staat helemaal los van het geluid: dit bestand luistert alleen naar het bericht "radiofix:now"
 // uit app.js en stuurt niets terug, behalve het uitzendschema (window.RadioSchema, een vangnet). Gaat hier iets mis, dan
 // speelt de radio gewoon door.
-// De lijsten staan in config.js (top2000.people). Iedereen ziet hetzelfde scherm: er is geen keuze "wie ben
+// De lijsten staan in config.js in deze map (people). Iedereen ziet hetzelfde scherm: er is geen keuze "wie ben
 // jij" en geen lijst per telefoon.
 (() => {
   "use strict";
-  const cfg = window.RADIO_CONFIG.top2000;
+  const cfg = window.TOP2000_CONFIG;
   if (!cfg) return;
   const $ = (id) => document.getElementById(id);
+
+  // Wat de Top 2000 aan de pagina toevoegt (v24: staat niet meer in index.html).
+  document.querySelector(".hero-main").insertAdjacentHTML("afterbegin", '<img id="cover" class="cover" alt="" referrerpolicy="no-referrer" hidden>');
+  document.querySelector(".hero-main").insertAdjacentHTML("afterend", '<div id="t2k" class="t2k" hidden></div>');
+  $("saved").insertAdjacentHTML("beforebegin", `
+    <details class="card fold" id="about" hidden>
+      <summary><span class="about-title">Over <span id="aboutName">dit nummer</span></span></summary>
+      <div id="aboutBody" class="about-body"></div>
+    </details>`);
+  $("past").insertAdjacentHTML("afterend", `
+    <section class="card mine" id="mine" data-only="radio2">
+      <h2>Onze Top 2000</h2>
+      <div id="nextUp" class="next"></div>
+      <div id="peopleNext" class="people" hidden></div>
+      <details class="sub" id="groupFold" hidden>
+        <summary><span>Alle favorieten</span><small id="groupCount"></small></summary>
+        <div id="groupList"></div>
+      </details>
+    </section>`);
+  // "Vorige nummers" neemt dit bestand over van ../nummers.js: hier met verhaal, grafiek en posities.
+  const hearts = window.RadioNummers;
+  if (hearts) hearts.pastElsewhere = true;
   const SITE = "https://www.nporadio2.nl";
   const LS_CHART = "radiofix.top2000", LS_HIST = "radiofix.top2000.jaren";
 
@@ -389,8 +411,9 @@
     for (const e of all) {
       const id = `${e.id}|${e.time}`, fans = fansOf(e.song);
       const time = (e.about ? "rond " : "") + fmtTime.format(e.time), by = fans.length > 0 && `★ Favoriet van ${names(fans)}`;
-      rows.set(id, pastRows.get(id) || (e.song ? songRow(e.song, "", time, by)
-        : el("div", "row plain", el("span", "row-text", el("b", "", e.title), el("small", "", e.artist)), el("span", "row-side", time))));
+      const heart = () => hearts && hearts.heart(e.song || e);
+      rows.set(id, pastRows.get(id) || (e.song ? songRow(e.song, "", time, by, heart())
+        : el("div", "row plain", el("span", "row-text", el("b", "", e.title), el("small", "", e.artist)), el("span", "row-side", time), heart())));
     }
     pastRows = rows;
     // Een rij die je opengeklapt hebt verdwijnt niet als er een nummer bij komt.
@@ -402,6 +425,7 @@
     for (const d of [...target.children]) if (!show.includes(d)) d.remove();
     show.forEach((d, i) => { if (target.children[i] !== d) target.insertBefore(d, target.children[i] || null); });
     $("pastMore").hidden = nodes.length <= n;
+    if (hearts) hearts.paintAll();
   }
   $("past").addEventListener("toggle", () => { pastMax = PAST_FIRST; renderPast(); });
   $("pastMore").addEventListener("click", () => { pastMax = $("pastList").children.length + PAST_MORE; renderPast(); });
@@ -411,13 +435,13 @@
   // geplande tijd is ruim voorbij. Geplande tijden kloppen op ~2 min na (gemeten 25-12).
   let reached = Infinity;   // laagste positie die deze sessie voorbijkwam
   const isDone = (s) => s.pos > reached || (s.pos === reached && shownPos !== s.pos) || s.time + cfg.doneAfterMin * 60e3 < Date.now();
-  // Eén nummer als rij: klapt open voor het verhaal en de grafiek. by: regel onder de artiest.
-  function songRow(s, state, side, by) {
+  // Eén nummer als rij: klapt open voor het verhaal en de grafiek. by: regel onder de artiest. heart: knop om te bewaren.
+  function songRow(s, state, side, by, heart) {
     const body = el("div", "about-body");
     const d = el("details", "row" + (state ? " is-" + state : ""),
       el("summary", "", el("span", "row-nr", String(s.pos)),
         el("span", "row-text", el("b", "", s.title), el("small", "", s.artist), by && el("small", "row-who", by)),
-        el("span", "row-side", el("span", "", side), trend(s))), body);
+        el("span", "row-side", el("span", "", side), trend(s)), heart), body);
     d.dataset.pos = s.pos;
     d.addEventListener("toggle", () => { if (d.open) fillAbout(body, s); });
     return d;
@@ -545,6 +569,7 @@
   });
 
   const saved = read(LS_CHART);
+  if (hearts) now = hearts.now;        // app.js was al bezig toen dit bestand binnenkwam
   if (saved && saved.edition === cfg.edition && Array.isArray(saved.rows)) { setChart(saved.rows); chartAt = saved.at; }
   renderAll();
   loadChart();

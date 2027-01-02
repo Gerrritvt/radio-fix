@@ -2,12 +2,13 @@
 
 ## Doel
 Webapp (PWA) om **NPO Radio 2** en (v22) **Arrow Classic Rock** live te luisteren op een **Android-telefoon**, in eerste
-instantie voor de **Top 2000** (vanaf 25 december). De gebruiker wil:
+instantie gemaakt voor de Top 2000 (die staat sinds v24 uit, zie hieronder). De gebruiker wil:
 - **per onderdeel kiezen** wat hoorbaar is (v7): muziek, nieuws, weer, verkeer, DJ en
   tussendoor, reclame. Standaard (v10) **muziek, nieuws, weer en verkeer** aan (DJ en reclame
   zachter), en nieuws **hoogstens 1x per 2 uur** (instelbaar). Uit = zachter (stil / heel zacht / zacht);
 - een **eenvoudige pagina** (v10) die te volgen is voor iemand die de app niet kent: extra
   schakelaars, logboek en geavanceerde instellingen zitten achter uitklapblokken;
+- **nummers bewaren** die hij leuk vindt, zonder naar het scherm te kijken, en ze later in een Spotify-lijst zetten (v24);
 - **hoofdregel: nooit muziek missen.** Bij twijfel blijft het geluid aan. Een reclame die
   er doorheen glipt is beter dan een gemist nummer.
 - (v6 en eerder: muziek en DJ hard, reclame en nieuws zacht.)
@@ -19,11 +20,11 @@ geef stappen voor mobiel (Chrome op Android, GitHub in de mobiele browser).
 - App: https://gerrritvt.github.io/radio-fix/ (GitHub Pages, branch `main`, root).
 - Pushen naar `main` = deployen (duurt ongeveer 1 minuut). Deploy-status:
   `gh api repos/Gerrritvt/radio-fix/actions/runs --jq '.workflow_runs[0]'`
-- **Na elke wijziging aan app.js, config.js, style.css, jingles.js, verhalen.js, top2000.js, feest.js, speler.js, vergelijk.js of detector-*.js:** verhoog
-  het versienummer `?v=N` in `index.html` (10 plekken), `assetVersion` in `config.js`
+- **Na elke wijziging aan app.js, config.js, style.css, jingles.js, nummers.js, spotify.js, speler.js, vergelijk.js, detector-*.js of top2000/:** verhoog
+  het versienummer `?v=N` in `index.html` (9 plekken), `assetVersion` in `config.js`
   (voor de worklet-bestanden) **en** in `sw.js` (de `FILES`-lijst plus de `CACHE`-naam).
   GitHub Pages cachet 10 minuten. Zonder dit nummer laadde de telefoon de nieuwe HTML met
-  een oud script, en dan werkte niets meer. Huidige versie: **v23**.
+  een oud script, en dan werkte niets meer. Huidige versie: **v24**.
 - **Zelf vernieuwen (v19)**: komt de app terug in beeld, dan zoekt hij naar een nieuwe versie en herlaadt zodra de radio niet speelt
   (`renew()` onderin `app.js`, vergelijkt `assetVersion` met de cachenaam `radiofix-vN`). Tot v18 bleef een app op het startscherm
   de oude versie tonen tot hij echt opnieuw werd geopend. Herkennen: v17 en later zegt vóór het afspelen "Tik op afspelen om te
@@ -74,20 +75,13 @@ geef stappen voor mobiel (Chrome op Android, GitHub in de mobiele browser).
   het geluid dat er echt uitkomt), `features.js`, en
   `analyse/` (opnemen, uitschrijven met Whisper, herhalingen zoeken, vingerafdrukken maken; zie
   `tools/analyse/LEESMIJ.md`).
-- `top2000.js` (v11): info over het nummer dat speelt (hoes, positie, stijger/daler, verhaal, verloop
-  sinds 1999) en "Onze Top 2000" (aftellen, lijst, statistieken per persoon). **Los van het geluid**: luistert alleen
-  naar het event `radiofix:now` dat `update()` in `app.js` verstuurt, en stuurt alleen het uitzendschema terug (vangnet, v19). De
-  gebruiker wil dat de hoofdfunctie (hard/zacht) hierdoor niet verandert. Zie "Top 2000" hieronder.
+- `nummers.js` (v24): bewaarde nummers (hartjes, lijst) en "Vorige nummers"; `spotify.js` (v24): koppeling met Spotify. Zie "Nummers bewaren".
+  `tools/e2e-nummers.js` (nepklok, nagebootste Spotify; tweede argument = map voor schermafbeeldingen) moet "Alles goed" geven.
+- `top2000/`: alles van de Top 2000, staat uit. Zie "Top 2000" hieronder en `top2000/LEESMIJ.md`.
 - `vergelijk.js` (v23): haalt de Arrow-stream een tweede keer op om te horen of er een reclame vooraf speelt en hoe ver je achterloopt,
   zie "Reclame vooraf". `tools/e2e-vooraf.js` (echte klok, ~1 min, 10 situaties; heeft een opname nodig van >= 110 s) moet "Alles goed" geven.
 - `tools/e2e-zender.js` (v22, echte klok, ~40 s: zender kiezen, ook tijdens het spelen en snel achter elkaar) en
   `tools/e2e-arrow.js` (v22, nepklok: speelt echte antwoorden van arrow.nl na uit `tools/arrow-lijst.json`); moeten "Alles goed" geven.
-- `tools/e2e-vorige.js` (v20, nepklok): "Vorige nummers", zie "Top 2000" hieronder; moet "Alles goed" geven.
-- `verhalen.js` (v11): korte, zelfgeschreven verhalen `[artiest, titel, jaar, verhaal]`. Geen teksten van NPO
-  overnemen.
-- `tools/e2e-top2000.js` (v11, nepklok; v17: ook het nummer vóór het afspelen): moet "Alles goed" geven.
-- `feest.js` (v18): feestje bij een favoriet, zie "Feestje" hieronder. `tools/e2e-feest.js` (nepklok, moet "Alles goed" geven) en
-  `tools/feest-filmpje.js` (filmpje beeld voor beeld).
 - `sw.js`: service worker. Network-first met `cache: "no-cache"`; de stream en de NPO-API
   worden nooit gecachet.
 - `manifest.webmanifest` en `icons/`: maken de app installeerbaar ("Toevoegen aan startscherm").
@@ -152,11 +146,11 @@ zacht. Er wordt bij Arrow niet geleerd (`learnAds: false`).
    titels uit de stream, dan weet de app niet of er een nummer loopt: `dj` met `unsure`, en
    `decide()` zet het geluid **aan** ("Geen info over nummers: geluid aan"). Herkende reclame en
    "Stil tot volgende nummer" gaan voor. Net na het starten krijgt de app 10 s.
-   **NPO meldt niets terwijl er muziek is** (v19, `npoMissing()`): ook `unsure`, zie "Storing bij NPO" hieronder.
+   **NPO meldt niets terwijl er muziek is** (v19, `npoMissing()`): ook `unsure`, maar alleen als de Top 2000 aanstaat.
 5. Anders **DJ en tussendoor** (`dj`).
 
 `decide()` kiest het volume, in volgorde van voorrang:
-1. **Stil voor X minuten** (knop of mediaknop ⏭): volume 0, ook tijdens muziek. 1/2/3/5/10 min, standaard 3.
+1. **Stil voor X minuten** (knop, of mediaknop ⏭ tussen de nummers): volume 0, ook tijdens muziek. 1/2/3/5/10 min, standaard 3.
 2. **Toch harder** (knop of mediaknop ⏮): 5 minuten normaal volume, heft stil-standen op.
 3. Muziek: schakelaar Muziek.
 4. **Stil tot volgende nummer** (knop, max 6 min).
@@ -175,23 +169,11 @@ instellingen zonder `hearV` krijgen eenmalig weer en verkeer aan (tot v9 standaa
 werd mee bewaard); daarna blijft een eigen keuze staan.
 
 **Nog niet op afspelen getikt (v17, wens van de gebruiker)**: de "Nu"-kaart toont meteen bij het laden het nummer dat nu op de
-radio is ("Nu op Radio 2"), met positie, hoes, "Over ..." en de favorieten. `computeNow()` rekent met dezelfde vertraging als bij
+radio is ("Nu op Radio 2"), met het hartje erbij. `computeNow()` rekent met dezelfde vertraging als bij
 het luisteren, dus het is het nummer dat je hoort als je nu tikt. De tracklijst wordt dan elke 10 s opgehaald (`idlePollMs`), alleen
 met de pagina in beeld, en meteen als je terugkomt op de pagina. De streams (geluid, ICY) starten pas bij afspelen. Tussen de nummers
 (o.a. ~11 min rond het hele uur) staat er het programma. De kaart blijft grijs (`data-kind="idle"`) tot er geluid is.
 Gemeten 26-12 met de echte bronnen: nummer in beeld 1,2 s na het openen (zonder iets bewaard te hebben).
-
-## Storing bij NPO: geen nummers gemeld (v19, gemeten 26-12-2026)
-Vanaf 17:37:35 meldden `/api/tracks`, de miniplayer en de titels in de stream (AAC en MP3) geen nummers meer, terwijl er gewoon muziek
-draaide (gecontroleerd met opnames en Whisper; om 17:54 nog steeds). v18 dacht dat de DJ praatte en zette muziek **zacht**.
-- **Vangnet** `npoMissing()` in `app.js`: het uitzendschema van de Top 2000 (`window.RadioSchema`, gezet door `top2000.js`) zegt wanneer
-  het volgende nummer had moeten beginnen. Meldt NPO 90 s later nog niets (eerste nummer na het nieuws: 150 s, `planGraceSec`), dan
-  gaat het geluid **aan** en toont de kaart "Waarschijnlijk nu" met het nummer uit het schema, ook vóór het afspelen. Het kan het
-  geluid alleen aanzetten, nooit zachter. Herkende reclame en de stil-knoppen gaan voor. Geen feestje bij een geschat nummer.
-- **Gemeten** (74 nummers, 11:26-17:37): binnen een uur begon een nummer hooguit 75 s later dan verwacht (schema plus de afwijking
-  van het laatst gemelde nummer), het eerste na het nieuws hooguit 103 s. Nagespeeld: 0 keer vals alarm, bij de storing na ~100 s hard.
-- Buiten de Top 2000 is er geen schema en dus geen vangnet. Idee: langer dan ~13 min geen nummer = geluid aan (langste gewone gat: 12 min).
-- `tools/e2e-storing.js` (nepklok) moet "Alles goed" geven.
 
 ## Reclame rond het nieuws (v13, gemeten 25-12-2026, Top 2000)
 **De klacht** ("ik hoor weer reclame op normaal volume", 25-12 om 21:59): het vaste nieuwsvenster
@@ -280,7 +262,7 @@ Overige onderdelen:
 - **Volume zachter zetten** gaat via de master-`GainNode` (zachtjes omlaag, snel omhoog), of via
   `audio.volume` als Web Audio niet werkt.
 - **Media Session**: titel en artiest in de meldingsbalk. play/pause/stop, plus
-  nexttrack = stil X min, previoustrack = harder.
+  nexttrack = nummer bewaren, of tussen de nummers stil X min (v24), previoustrack = harder.
 - Instellingen staan in `localStorage` onder de sleutel `radiofix.settings`.
 
 ## Databronnen (gemeten op 18-12-2026)
@@ -354,48 +336,37 @@ Overige onderdelen:
   - **Geen herhalend geluidje** gevonden aan het begin van nieuws, weer of verkeer
     (`herhalingen.py` rond 16:31:30, 17:02:50, 17:04:34 en 17:05:46).
 
-## Top 2000 (v11, gemeten op 25-12-2026)
-- **Voor iedereen hetzelfde scherm** (v15, uitdrukkelijke wens van de gebruiker): "Onze Top 2000" met de favorieten
-  van Gerrit, Golan, Jur en Ronald, gelijkwaardig naast elkaar. **Geen** keuze "wie ben jij", geen inlog, geen lijst per
-  telefoon: ook wie geen lijst heeft gedeeld (bijv. een oom) ziet precies hetzelfde. Geef niemand een voorkeursplek in
-  tekst of code ("jouw", "je vrienden"). Oude sleutel `radiofix.mijntop` en links met `#mijntop=` worden genegeerd.
-- **Feestje (v18, wens van de gebruiker)**: begint er een favoriet van iemand met een `photo` (Jur, Golan, Ronald), dan komt die foto
-  groot in beeld met confetti (`feest.js`, ~4,6 s, tikken = meteen klein), vliegt naar de "Nu"-kaart en blijft daar klein staan tot
-  het nummer voorbij is. Kozen er twee hetzelfde nummer, dan komen ze samen. `renderParty()` in `top2000.js` bepaalt wanneer:
-  één keer per nummer, alleen met de pagina in beeld, en tijdens het luisteren pas als je het nummer echt hoort beginnen (`inMs` in
-  `radiofix:now`; de kaart weet het nummer ~20 s eerder). Nog niet op afspelen getikt: meteen. Geen invloed op het geluid.
-  **Uitproberen** zonder te wachten: `?feest=jur` of `?feest=golan,ronald` achter de link. Werkt één keer per link (v21): daarna haalt de app
-  het uit de link, en de kaart zegt "Voorbeeld van het feestje". Tot v20 stond er dan "★ Favoriet van Jur" en een verkeerde positie bij het
-  nummer dat echt speelde, bij elke keer vernieuwen opnieuw, ook als de app zichzelf bijwerkte (klacht 26-12).
-  - **Foto's** (`fotos/<naam>.webp`, 560x700, doorzichtig): persoon losgeknipt (rembg, model `birefnet-portrait`, één foto per proces
-    vanwege geheugen) op een cirkel in de kleuren uit `config.js` (midden 280,440, straal 250, witte rand 14), hoofd steekt erbovenuit.
-    Anderen op de foto zijn weggehaald. Ze staan bewust niet in `FILES` van `sw.js`: ontbreekt er één, dan mislukt anders de hele
-    installatie. Foto niet te laden: eerste letter op een gekleurde cirkel. De repo is openbaar: alleen foto's toevoegen met akkoord.
-- **Vorige nummers (v20, wens van de gebruiker)**: uitklapkaart onder "Over ...", met de laatste 5 nummers (knop "Meer nummers": +10).
-  Elke rij klapt open met hetzelfde als bij het nummer van nu (verhaal, grafiek, link). `renderPast()` in `top2000.js`; `app.js` stuurt
-  alleen `played` (wat NPO meldde, max 60) en `heardAt` mee in `radiofix:now`, los van `tracks` (dat het geluid stuurt).
-  - `/api/tracks` geeft de laatste **50** nummers (~5 uur), dus de lijst klopt meteen, ook als je de app net opent.
-  - Fouten van NPO (26-12): soms hetzelfde nummer twee keer (om 16:14 stond er nog eens "#1488: Get Lucky", terwijl het schema daar
-    1487, Level 42, heeft) en niets van 17:38 tot 19:29. Dubbel = één rij; ontbrekende posities komen uit het schema, met "rond" voor de tijd.
-  - Nummers buiten de Top 2000 staan er wel in, maar zonder grafiek. Een opengeklapte rij blijft staan als er een nummer bij komt.
-- **Lijsten**: `top2000.people` in `config.js` (`{name, pos, missed}`), alleen voornamen (de repo is openbaar: geen
-  achternaam, mailadres, mail of link naar de stemlijst erbij zetten). Iemand erbij = een regel toevoegen; de rij "Per
-  persoon", de uitklapper met statistieken en de badge komen vanzelf.
-- **Een stemlijst lezen**: `npo.nl/luister/stem/.../inzending/<id>` (host `npo.nl` staat toe in de omgeving `radio-fix`);
-  naam en 35 nummers staan in de `self.__next_f`-data (`userName`, `tracks`). Koppelen aan de lijst op artiest en titel, en
-  de rest met de hand nalopen (schrijfwijze verschilt: "BelgiÎ", "It's All Coming Back To Me").
-- **Titel met positie**: `/api/tracks` geeft nu `"#1847: Dancing In The Street"`; de ICY-titel niet. `app.js`
-  haalt de positie eraf (`nr`), anders gold hetzelfde nummer als "nieuw" en ging reclame te vroeg hard.
-- **Lijst**: `https://www.nporadio2.nl/api/charts/npo-radio-2-top-2000-van-2026-12-25` (1,6 MB, CORS OK): positie,
-  vorig jaar (0 = stond er niet in), `broadcastUnixTime`, hoes, `detailUrl` (ontbreekt bij 166), `historyUrl`.
-  47 `id`'s zijn `null`: niet als sleutel gebruiken. Compact bewaard in `radiofix.top2000`, elke 6 uur opnieuw.
-  Geplande tijd week op 25-12 (46 nummers) hooguit ~2,5 min af van de echte.
-- **Posities per jaar**: `/api/statistics/search/track/<titel>` of `search/tracks/<artiest>` -> `id`, dan
-  `/api/statistics/positions/track/<id>` (ook `release_year`). Namen verschillen soms, dus soepel zoeken en
-  controleren dat de positie van dit jaar klopt (52 van 52 willekeurige nummers gevonden).
-- **Grafiek**: as altijd 1 tot 2000 (wens van de gebruiker); inzoomen naar een gebied kan, nooit buiten 1-2000.
-- De verhalen van NPO staan alleen in de HTML van de `detailUrl`, zonder CORS: de app linkt ernaar.
-- **Volgend jaar**: `top2000` in `config.js` aanpassen (`edition`, `chartUrl`, `from`, `to`, `people`).
+## Nummers bewaren (v24, wens van de gebruiker 2-1-2027)
+"Nummers bijhouden die ik leuk vind, evt. met 2x de pauzeknop achter elkaar, en later toevoegen aan een Spotify-lijst."
+- **Bewaren**: hartje in de "Nu"-kaart (ook vóór het afspelen), hartjes bij "Vorige nummers", en zonder te kijken:
+  - **twee keer snel op pauze** (knop in de app, meldingsbalk, vergrendelscherm): `pressPause()` in `app.js`. Na één keer is het geluid meteen
+    weg en stopt de radio 0,6 s later (`DOUBLE_MS`); komt er in die tijd nog een druk, dan speelt hij door;
+  - **⏭ tijdens een nummer**: een koptelefoon stuurt bij twee keer drukken zelf ⏭ (Android: `onSkipToNext`, Chrome laat dat zo). Tussen de
+    nummers (vanaf 20 s na het eind) is ⏭ nog steeds "stil voor X min". Tot v23 was dat altijd zo; "Stil voor" kan tijdens een nummer met de knop.
+  - Gelukt = belletje (`chime()`), melding in de kaart en in de meldingsbalk. Nooit weer weghalen met een dubbele druk, dat kan alleen met een hartje.
+- **Welk nummer** (`saveSong()`): wat je hóórt, niet wat de kaart al toont (die is ~20 s eerder, `inMs`). Twee keer pauze telt tot 3 min na het eind.
+- **Opslag**: `localStorage` `radiofix.nummers` `[{artist, title, at, station, uri?, list?, miss?}]`, alleen op dat toestel. Iedereen in de groep heeft
+  dus zijn eigen lijst. Weggehaald blijft in beeld tot je de kaart dichtklapt (om terug te kunnen).
+- **Naar Spotify**, drie manieren: pijltje per nummer (zoeken in Spotify), **Kopieer lijst** (plakken op tunemymusic.com) of **koppelen** (`spotify.js`).
+  - Koppelen: PKCE, geen server en geen geheim. De gebruiker maakt zelf een app op developer.spotify.com en plakt de Client ID in de app; die staat alleen
+    in `localStorage` `radiofix.spotify`, **niet in de repo**. Redirect URI: `https://gerrritvt.github.io/radio-fix/` (precies zo, met / op het eind).
+  - Regels volgens de Spotify-documentatie (via zoekresultaten gelezen, de site zelf is vanuit de cloud-omgeving niet bereikbaar): Premium nodig
+    (sinds 11-2-2026; of dat na december nog zo is staat nergens duidelijk), `POST /me/playlists`, `POST /playlists/{id}/items` (100 per keer), zoeken met
+    `limit` hoogstens 10, inloggen vervalt na 6 maanden (dan `invalid_grant`, de app vraagt om opnieuw te koppelen).
+  - De app maakt één besloten lijst "Radio Fix" en zet er alleen bij wat er nog niet in staat. Zoeken: artiest én titel moeten kloppen (`score()`),
+    liever "niet gevonden" dan een verkeerd nummer.
+  - **Nog niet met de echte Spotify getest** (host niet toegestaan, geen account), alleen met een nagebootste. Ook op de telefoon nog niet getest: wat
+    stuurt de eigen koptelefoon bij twee keer drukken? Bij een klacht: screenshot van het logboek (daar staat "♥ Bewaard: ..." of "Stil nog ...").
+- **Gemeten** met de echte streams in Chromium (beide zenders, gewone en eigen speler): na één druk -79 dB binnen 0,25 s; na twee keer drukken
+  (0,35 s ertussen) is de muziek ~1 s na de tweede druk weer op volle sterkte.
+- **Vorige nummers** (v20): laatste 5 nummers, "Meer nummers" +10. `/api/tracks` geeft er 50 (~5 uur), Arrow 10 (de app onthoudt er tot 60).
+
+## Top 2000 (staat uit sinds v24)
+Op verzoek van de gebruiker weggehaald uit de app en in `top2000/` gezet, om volgend jaar makkelijk weer aan te zetten: `top2000: true` in
+`config.js`. Stappen, metingen en regels (o.a. iedereen in de groep gelijkwaardig, alleen voornamen, geen teksten van NPO): `top2000/LEESMIJ.md`.
+**Houd hem werkend**: draai na een grotere wijziging ook de vier tests in `top2000/tools/`.
+Staat hij uit, dan is er ook geen vangnet als NPO geen nummers meldt (storing van 26-12: muziek werd zacht); dat had het uitzendschema van de
+Top 2000 nodig. Idee zonder schema: langer dan ~13 min geen nummer = geluid aan (langste gewone gat: 12 min).
 
 ## Ontwikkelomgeving (Claude Code cloud)
 - De cloud-omgeving **`radio-fix`** staat `icecast.omroep.nl`, `www.nporadio2.nl`, `nporadio2.nl`, `npo.nl` en (v22)

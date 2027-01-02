@@ -1,8 +1,8 @@
 // Scenariotest voor top2000.js (v11): positie in de titel ("#19: ..."), info over het nummer,
 // favorieten van de groep (voor iedereen hetzelfde scherm), afvinken, het nummer al vóór het afspelen (v17), en: het geluid gaat door als NPO's lijst
 // onbereikbaar is. Nepklok, nep-lijst (verzonnen favorieten), nep-streams.
-// Start eerst: python3 -m http.server 8123 (in de repo). Gebruik: node tools/e2e-top2000.js stukje.mp3
-const fs = require("fs");
+// Start eerst: python3 -m http.server 8123 (in de repo). Gebruik: node top2000/tools/e2e-top2000.js stukje.mp3
+const fs = require("fs"), aan = require("./aan.js");
 const { chromium, devices } = require("playwright");
 const mp3 = fs.readFileSync(process.argv[2]);
 const at = (s) => new Date(`2026-12-26T${s}+01:00`).getTime();
@@ -29,8 +29,7 @@ function check(name, got, want) {
   await context.route("**/icecast.omroep.nl/radio2-bb-mp3**", (r) => r.fulfill({ status: 200, body: mp3, headers: { "content-type": "audio/mpeg", "access-control-allow-origin": "*" } }));
   await context.route("**/icecast.omroep.nl/radio2-sb-aac**", (r) => r.abort());
   // Voorbeeldgroep in plaats van de echte uit config.js (17-20 staan in de nep-lijst).
-  await context.route("**/config.js*", (r) => r.fulfill({ status: 200, contentType: "text/javascript",
-    body: fs.readFileSync(require("path").join(__dirname, "../config.js"), "utf8") + '\nwindow.RADIO_CONFIG.top2000.people = [{ name: "Anna", pos: [20, 18, 17], missed: [{ artist: "Iemand", title: "Gemist nummer" }] }, { name: "Bram", pos: [18, 19], missed: [] }, { name: "Cas", pos: [16], missed: [] }];' }));
+  await aan(context, [{ name: "Anna", pos: [20, 18, 17], missed: [{ artist: "Iemand", title: "Gemist nummer" }] }, { name: "Bram", pos: [18, 19], missed: [] }, { name: "Cas", pos: [16], missed: [] }]);
   await context.route("**/www.nporadio2.nl/api/**", (r) => {
     const u = r.request().url(), ok = (o) => r.fulfill({ status: 200, headers: J, body: JSON.stringify(o) });
     if (u.includes("/api/tracks")) return ok(tracks);
@@ -52,11 +51,11 @@ function check(name, got, want) {
   });
   // Eerst met de echte namen uit config.js: geen keuze of invoer, iedereen even groot in beeld.
   const first = await context.newPage();
-  await first.route("**/config.js*", (r) => r.continue());
+  await first.route("**/top2000/config.js*", (r) => r.continue());
   await first.clock.install({ time: at("11:59:00") });
   await first.goto("http://localhost:8123/");
   await first.waitForTimeout(300); await first.clock.runFor(1500);
-  const group = await first.evaluate(() => window.RADIO_CONFIG.top2000.people.map((p) => p.name).join(" "));
+  const group = await first.evaluate(() => window.TOP2000_CONFIG.people.map((p) => p.name).join(" "));
   const all = (sel) => first.evaluate((q) => [...document.querySelectorAll(q)].map((e) => e.textContent).join(" "), sel);
   check("iedereen staat erin", await all(".person-name"), group);
   check("uitklapper per persoon", await first.evaluate(() => [...document.querySelectorAll("#mine details[data-name]")].map((e) => e.dataset.name).join(" ")), group);

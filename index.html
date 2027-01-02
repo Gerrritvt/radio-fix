@@ -11,7 +11,7 @@
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <!-- Alvast verbinden met NPO, zodat het nummer dat nu speelt er meteen staat. -->
   <link rel="preconnect" href="https://www.nporadio2.nl" crossorigin>
-  <link rel="stylesheet" href="style.css?v=23">
+  <link rel="stylesheet" href="style.css?v=24">
 </head>
 <body data-station="radio2">
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -24,7 +24,9 @@
       <symbol id="i-traffic" viewBox="0 0 24 24"><path d="M4 16v-3.5L6 7h12l2 5.5V16z"/><path d="M4 12.5h16"/><path d="M6 16v2.5M18 16v2.5"/><circle cx="8" cy="14.3" r=".6"/><circle cx="16" cy="14.3" r=".6"/></symbol>
       <symbol id="i-ads" viewBox="0 0 24 24"><path d="M4 10v4h3l9 5V5L7 10z"/><path d="M7 14l1.5 5.5h2.5"/><path d="M19.5 9.5v5"/></symbol>
       <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor" stroke="none"/></symbol>
-      <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6.5" y="6.5" width="11" height="11" rx="2" fill="currentColor" stroke="none"/></symbol>
+      <symbol id="i-pause" viewBox="0 0 24 24"><rect x="6" y="5.5" width="4" height="13" rx="1.3" fill="currentColor" stroke="none"/><rect x="14" y="5.5" width="4" height="13" rx="1.3" fill="currentColor" stroke="none"/></symbol>
+      <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20.3S3.5 15.4 3.5 9.3A4.6 4.6 0 0 1 12 6.9a4.6 4.6 0 0 1 8.5 2.4c0 6.1-8.5 11-8.5 11z"/></symbol>
+      <symbol id="i-open" viewBox="0 0 24 24"><path d="M8 16.5L17 7.5M10 7h7.5v7.5"/></symbol>
       <symbol id="i-vol" viewBox="0 0 24 24"><path d="M4 9.5v5h3.5l5 4v-13l-5 4z"/><path d="M16 9a4 4 0 0 1 0 6M18.8 6.3a8 8 0 0 1 0 11.4"/></symbol>
       <symbol id="i-vol-low" viewBox="0 0 24 24"><path d="M4 9.5v5h3.5l5 4v-13l-5 4z"/><path d="M16 10a3 3 0 0 1 0 4"/></symbol>
       <symbol id="i-vol-off" viewBox="0 0 24 24"><path d="M4 9.5v5h3.5l5 4v-13l-5 4z"/><path d="M16.5 9.5l5 5M21.5 9.5l-5 5"/></symbol>
@@ -51,16 +53,15 @@
         <span id="volBadge" class="vol" hidden><svg class="ic"><use id="volIcon" href="#i-vol"/></svg><span id="volText"></span></span>
       </div>
       <div class="hero-main">
-        <img id="cover" class="cover" alt="" referrerpolicy="no-referrer" hidden>
         <div>
           <p id="title" class="title">NPO Radio 2</p>
           <p id="artist" class="artist">Kijken wat er speelt…</p>
         </div>
       </div>
-      <div id="t2k" class="t2k" hidden></div>
       <div class="hero-foot">
         <div class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
         <p id="statusText" class="status">Tik op afspelen om te luisteren</p>
+        <button id="like" class="like" type="button" aria-label="Nummer bewaren" aria-pressed="false" hidden><svg class="ic"><use href="#i-heart"/></svg></button>
         <button id="play" class="play" aria-label="Afspelen"><svg><use id="playIcon" href="#i-play"/></svg></button>
       </div>
     </section>
@@ -71,9 +72,33 @@
       <button id="muteBtn" class="pill" hidden>Stil voor 3 min</button>
     </section>
 
-    <details class="card fold" id="about" hidden>
-      <summary><span class="about-title">Over <span id="aboutName">dit nummer</span></span></summary>
-      <div id="aboutBody" class="about-body"></div>
+    <details class="card fold" id="saved">
+      <summary><span>Bewaarde nummers</span><small id="savedCount"></small></summary>
+      <p id="savedEmpty" class="muted">Nog leeg. Hoor je iets leuks? Tik op het hartje bij het nummer, of druk twee keer snel op pauze.</p>
+      <div id="savedActions" class="saved-actions">
+        <button id="spAdd" class="pill strong" type="button">Zet in Spotify</button>
+        <button id="savedCopy" class="pill" type="button">Kopieer lijst</button>
+      </div>
+      <p id="copyHelp" class="muted" hidden>Plak de lijst op <a href="https://www.tunemymusic.com/transfer/freetext-to-spotify" target="_blank" rel="noopener noreferrer">tunemymusic.com</a>: die site zet hem in Spotify.</p>
+      <p id="spStatus" class="muted" role="status"></p>
+      <div id="spSetup" class="steps" hidden>
+        <h3>Eén keer koppelen met Spotify</h3>
+        <ol>
+          <li>Open <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener noreferrer">developer.spotify.com/dashboard</a> en log in met je gewone Spotify-account.</li>
+          <li>Tik op <b>Create app</b>. Vul bij naam en omschrijving in: Radio Fix.</li>
+          <li>Plak bij <b>Redirect URI</b> dit adres, precies zo:
+            <code id="spUri"></code><button id="spCopyUri" class="pill small" type="button">Kopieer adres</button></li>
+          <li>Kies <b>Web API</b> en sla op.</li>
+          <li>Kopieer de <b>Client ID</b> en plak hem hier:
+            <input id="spClient" type="text" aria-label="Client ID" placeholder="Client ID" autocomplete="off" autocapitalize="off" spellcheck="false">
+            <button id="spLink" class="pill small strong" type="button">Koppelen</button></li>
+        </ol>
+        <p class="muted">Je hebt hiervoor waarschijnlijk Spotify Premium nodig. Tijdens het koppelen stopt de radio even. Liever niet? Kies <b>Kopieer lijst</b>.</p>
+      </div>
+      <div id="savedList"></div>
+      <button id="savedMore" class="pill small" type="button" hidden>Meer nummers</button>
+      <div><a id="spOpen" class="more" target="_blank" rel="noopener noreferrer" hidden>Open je lijst in Spotify</a></div>
+      <button id="spUnlink" class="pill small" type="button" hidden>Spotify ontkoppelen</button>
     </details>
 
     <details class="card fold" id="past" hidden>
@@ -81,16 +106,6 @@
       <div id="pastList"></div>
       <button id="pastMore" class="pill small" type="button" hidden>Meer nummers</button>
     </details>
-
-    <section class="card mine" id="mine" data-only="radio2">
-      <h2>Onze Top 2000</h2>
-      <div id="nextUp" class="next"></div>
-      <div id="peopleNext" class="people" hidden></div>
-      <details class="sub" id="groupFold" hidden>
-        <summary><span>Alle favorieten</span><small id="groupCount"></small></summary>
-        <div id="groupList"></div>
-      </details>
-    </section>
 
     <section class="card summary">
       <h2>Wat je hoort</h2>
@@ -170,13 +185,15 @@
         <li data-only="radio2">Reclame herkent de app aan het STER-geluidje tussen de spotjes. Nieuws, weer en verkeer schat hij op de klok.</li>
         <li>Wat je niet wilt horen, gaat vanzelf zachter. Muziek nooit: bij twijfel blijft het geluid aan.</li>
         <li>Staat iets ten onrechte zacht? Tik op <b>Toch harder</b>.</li>
+        <li>Leuk nummer? Tik op het hartje. Of druk <b>twee keer snel op pauze</b>, ook op het vergrendelscherm en op je koptelefoon: je hoort dan
+          een belletje en de radio speelt door. Alles staat bij <b>Bewaarde nummers</b>, en van daaruit kan het naar Spotify.</li>
       </ul>
     </details>
 
     <details class="card fold">
       <summary>Geavanceerd</summary>
       <div class="setting">
-        <span>Knop "Stil voor" en ⏭</span>
+        <span>Knop "Stil voor"</span>
         <div class="seg" role="radiogroup" aria-label="Stil voor hoeveel minuten">
           <label><input type="radio" name="muteMin" value="1"><span>1 min</span></label>
           <label><input type="radio" name="muteMin" value="2"><span>2</span></label>
@@ -199,7 +216,7 @@
       </div>
       <div class="setting">
         <span>Sneltoetsen</span>
-        <small class="setting-sub">In de meldingsbalk, op het vergrendelscherm en op je koptelefoon: ⏭ = stil voor een paar minuten, ⏮ = toch harder.</small>
+        <small class="setting-sub">In de meldingsbalk, op het vergrendelscherm en op je koptelefoon: twee keer snel op pauze of ⏭ tijdens een nummer = nummer bewaren, ⏭ tussen de nummers = stil voor een paar minuten, ⏮ = toch harder.</small>
       </div>
       <div class="setting">
         <span>Logboek</span>
@@ -214,14 +231,13 @@
   </main>
 
   <audio id="audio" preload="none"></audio>
-  <script src="config.js?v=23"></script>
-  <script src="jingles.js?v=23"></script>
-  <script src="verhalen.js?v=23"></script>
-  <script src="feest.js?v=23"></script>
-  <script src="top2000.js?v=23"></script>
-  <script src="speler.js?v=23"></script>
-  <script src="detector-core.js?v=23"></script>
-  <script src="vergelijk.js?v=23"></script>
-  <script src="app.js?v=23"></script>
+  <script src="config.js?v=24"></script>
+  <script src="jingles.js?v=24"></script>
+  <script src="spotify.js?v=24"></script>
+  <script src="nummers.js?v=24"></script>
+  <script src="speler.js?v=24"></script>
+  <script src="detector-core.js?v=24"></script>
+  <script src="vergelijk.js?v=24"></script>
+  <script src="app.js?v=24"></script>
 </body>
 </html>
