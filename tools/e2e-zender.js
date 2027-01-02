@@ -52,7 +52,7 @@ const arrowList = () => {
   const st = () => page.evaluate(() => {
     const t = (id) => document.getElementById(id).textContent, v = (id) => document.getElementById(id).checkVisibility();
     return { nu: `${t("kindText")}/${v("volBadge") ? t("volText") : "-"}/${t("title")}`, station: t("stationName") + t("programme"), status: t("statusText"),
-      sum: `${t("sumOn")} | ${t("sumOff")}`, t2k: v("mine"), rows: [...document.querySelectorAll(".cat[data-cat]")].filter((x) => x.checkVisibility()).map((x) => x.dataset.cat).join(","), artist: t("artist") };
+      sum: `${t("sumOn")} | ${t("sumOff")}`, rows: [...document.querySelectorAll(".cat[data-cat]")].filter((x) => x.checkVisibility()).map((x) => x.dataset.cat).join(","), artist: t("artist") };
   });
   const until = async (name, want, ms = 8000) => {
     const end = Date.now() + ms;
@@ -64,7 +64,7 @@ const arrowList = () => {
   const pick = (id) => page.click(`.stations label:has(input[value="${id}"])`);
 
   let s = await until("start: Radio 2, nummer van nu", /^Nu op Radio 2\/-\/Dancing Queen$/);
-  check("Top 2000 in beeld", String(s.t2k), "true");
+  check("geen Top 2000 (staat uit)", await page.evaluate(() => [!!document.getElementById("mine"), !!window.TOP2000_CONFIG, document.body.innerText.includes("Top 2000")].join()), "false,false,false");
   await page.click("#play");
   await until("Radio 2 speelt", /^Muziek\/Normaal\/Dancing Queen$/);
 
@@ -73,7 +73,6 @@ const arrowList = () => {
   s = await until("overgestapt tijdens het spelen: Arrow speelt door", /^Muziek\/Normaal\/RADAR LOVE$/);
   check("zendernaam", s.station, "Arrow Classic Rock");
   check("artiest", s.artist, "GOLDEN EARRING");
-  check("geen Top 2000 bij Arrow", String(s.t2k), "false");
   check("samenvatting Arrow", s.sum, "Muziek en nieuws (1× per 2 uur) | DJ en reclame");
   check("verbonden met de Arrow-stream", String(arrow.connections >= 1), "true");
   await page.click("#adjust > summary");

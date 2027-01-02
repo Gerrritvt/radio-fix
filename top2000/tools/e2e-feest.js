@@ -1,7 +1,7 @@
 // Scenariotest voor het feestje bij een favoriet (v18, feest.js en renderParty() in top2000.js): op het moment dat je het
 // nummer hoort beginnen, één keer per nummer, tikken = klein, weg na het nummer, niet zonder foto. Nepklok, nep-lijst.
-// Start eerst: python3 -m http.server 8123 (in de repo). Gebruik: node tools/e2e-feest.js stukje.mp3
-const fs = require("fs"), path = require("path");
+// Start eerst: python3 -m http.server 8123 (in de repo). Gebruik: node top2000/tools/e2e-feest.js stukje.mp3
+const fs = require("fs"), aan = require("./aan.js");
 const { chromium, devices } = require("playwright");
 const mp3 = fs.readFileSync(process.argv[2]);
 const at = (s) => new Date(`2026-12-26T${s}+01:00`).getTime();
@@ -26,8 +26,7 @@ function check(name, got, want) {
     await context.route(/^https:/, (r) => r.abort());
     await context.route("**/icecast.omroep.nl/radio2-bb-mp3**", (r) => r.fulfill({ status: 200, body: mp3, headers: { "content-type": "audio/mpeg", "access-control-allow-origin": "*" } }));
     await context.route("**/fotos/nep-goed.png*", (r) => r.fulfill({ status: 200, contentType: "image/png", body: PIXEL }));
-    await context.route("**/config.js*", (r) => r.fulfill({ status: 200, contentType: "text/javascript",
-      body: fs.readFileSync(path.join(__dirname, "../config.js"), "utf8") + `\nwindow.RADIO_CONFIG.top2000.people = ${JSON.stringify(people)};` }));
+    await aan(context, people);
     await context.route("**/www.nporadio2.nl/api/**", (r) => {
       const u = r.request().url(), ok = (o) => r.fulfill({ status: 200, headers: J, body: JSON.stringify(o) });
       return ok(u.includes("/api/tracks") ? tracks : u.includes("/api/charts/") ? chart : u.includes("/api/miniplayer") ? { data: {} } : []);

@@ -1,7 +1,7 @@
 // Scenariotest voor "Vorige nummers" (v20, renderPast() in top2000.js): volgorde, verhaal en grafiek per nummer, een nummer
 // dat NPO oversloeg of dubbel meldde, een storing, en een nummer buiten de Top 2000. Nepklok, nep-lijst, nep-streams.
-// Start eerst: python3 -m http.server 8123 (in de repo). Gebruik: node tools/e2e-vorige.js stukje.mp3
-const fs = require("fs");
+// Start eerst: python3 -m http.server 8123 (in de repo). Gebruik: node top2000/tools/e2e-vorige.js stukje.mp3
+const fs = require("fs"), aan = require("./aan.js");
 const { chromium, devices } = require("playwright");
 const mp3 = fs.readFileSync(process.argv[2]);
 const at = (s) => new Date(`2026-12-26T${s}+01:00`).getTime();
@@ -26,8 +26,7 @@ function check(name, got, want) {
   const context = await browser.newContext({ ...devices["Pixel 7"], timezoneId: "Europe/Amsterdam", serviceWorkers: "block" });
   await context.route(/^https:/, (r) => r.abort());
   await context.route("**/icecast.omroep.nl/radio2-bb-mp3**", (r) => r.fulfill({ status: 200, body: mp3, headers: { "content-type": "audio/mpeg", "access-control-allow-origin": "*" } }));
-  await context.route("**/config.js*", (r) => r.fulfill({ status: 200, contentType: "text/javascript",
-    body: fs.readFileSync(require("path").join(__dirname, "../config.js"), "utf8") + '\nwindow.RADIO_CONFIG.top2000.people = [{ name: "Anna", pos: [111] }, { name: "Bram", pos: [111, 114] }];' }));
+  await aan(context, [{ name: "Anna", pos: [111] }, { name: "Bram", pos: [111, 114] }]);
   await context.route("**/www.nporadio2.nl/api/**", (r) => {
     const u = r.request().url(), ok = (o) => r.fulfill({ status: 200, headers: J, body: JSON.stringify(o) });
     if (u.includes("/api/tracks")) return ok({ data: tracks });

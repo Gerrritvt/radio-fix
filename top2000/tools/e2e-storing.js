@@ -1,7 +1,7 @@
 // Scenariotest voor het vangnet als NPO geen nummers meer meldt (v19, npoMissing() in app.js): muziek blijft hard en het
 // nummer uit het uitzendschema komt in beeld. Tijden zoals op 26-12-2026, toen NPO vanaf 17:37 niets meldde. Nepklok.
-// Start eerst: python3 -m http.server 8123 (in de repo). Gebruik: node tools/e2e-storing.js stukje.mp3
-const fs = require("fs");
+// Start eerst: python3 -m http.server 8123 (in de repo). Gebruik: node top2000/tools/e2e-storing.js stukje.mp3
+const fs = require("fs"), aan = require("./aan.js");
 const { chromium, devices } = require("playwright");
 const mp3 = fs.readFileSync(process.argv[2]);
 const at = (s) => new Date(`2026-12-26T${s}+01:00`).getTime();
@@ -28,6 +28,7 @@ function check(name, got, want) {
       const u = r.request().url();
       return r.fulfill({ status: 200, headers: J, body: JSON.stringify(u.includes("/api/tracks") ? { data: tracks } : u.includes("/api/charts/") ? chart : { data: {} }) });
     });
+    await aan(context);
     await context.addInitScript(() => {
       const begin = new WeakMap();
       Object.defineProperty(HTMLMediaElement.prototype, "currentTime", { set() {},

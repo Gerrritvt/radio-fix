@@ -1,10 +1,10 @@
 // Maakt een filmpje van het feestje bij een favoriet (v18), beeld voor beeld (dus altijd vloeiend). Nepklok, nep-tracklijst
 // en stilte als stream; de lijst van NPO is echt (chart.json: opgeslagen antwoord van top2000.chartUrl).
 // Start eerst: python3 -m http.server 8123 (in de repo). Gebruik:
-//   node tools/feest-filmpje.js chart.json stukje.mp3 map 1112,1111 [seconden]
+//   node top2000/tools/feest-filmpje.js chart.json stukje.mp3 map 1112,1111 [seconden]
 // Het eerste nummer hoor je na ~1,5 s beginnen. Een tweede (mag weg) volgt ~1 s na een sprong in de tijd op 8,5 s.
 // Daarna: ffmpeg -framerate 30 -i map/%04d.jpg -c:v libx264 -pix_fmt yuv420p filmpje.mp4
-const fs = require("fs");
+const fs = require("fs"), aan = require("./aan.js");
 const { chromium, devices } = require("playwright");
 const [, , chartFile, mp3File, dir, list, secs] = process.argv;
 const chart = JSON.parse(fs.readFileSync(chartFile)), mp3 = fs.readFileSync(mp3File);
@@ -33,6 +33,7 @@ const tracks = { data: list.split(",").map((n, i) => {
     return u.includes("/api/charts/") ? ok(chart) : ok([]);
   });
   // Speeltijd van het geluid volgt de nepklok (anders lijkt het één grote hapering).
+  await aan(context);
   await context.addInitScript(() => {
     const begin = new WeakMap();
     Object.defineProperty(HTMLMediaElement.prototype, "currentTime", { set() {},

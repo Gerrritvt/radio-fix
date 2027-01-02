@@ -106,6 +106,7 @@
 
   let graphKind = "";                 // "gewoon" (vanuit <audio>) of "eigen" (vanuit speler.js)
   let meter = null, quiet = null;     // meter: komt er geluid binnen? quiet: stille uitgang naar de luidspreker
+  let outNode = null;                 // waar het geluid naartoe gaat (voor het belletje bij "nummer bewaren")
   let signalSeen = false;
 
   // De keten achter de bron, voor beide spelers gelijk.
@@ -123,6 +124,7 @@
     makeup.gain.value = 1.4;
     master = ctx.createGain();
     master.connect(output);
+    outNode = output;
     meter = ctx.createAnalyser();
     quiet = ctx.createGain();
     quiet.gain.value = 0;
@@ -652,7 +654,7 @@
         if (player !== own || !ctx) return;
         console.warn("MediaStream afspelen lukt niet", err);
         master.disconnect();
-        master.connect(ctx.destination);
+        master.connect(outNode = ctx.destination);
       });
     }
     const first = await firstConnection();
@@ -712,6 +714,8 @@
   rebindAudio(currentAudio);
 
   function stop() {
+    clearTimeout(pauseTimer);
+    pauseTimer = null;
     playing = false;
     currentAudio.pause();
     if (player) {
@@ -742,7 +746,73 @@
     }, 2000);
   }
 
-  $("play").addEventListener("click", () => (playing ? stop() : start()));
+  // ---------- nummer bewaren (v24) ----------
+  // Het bewaren zelf en de lijst staan in nummers.js. Hier de bediening zonder naar het scherm te hoeven kijken:
+  //  - twee keer snel op pauze, in de app, de meldingsbalk of op het vergrendelscherm. Na de eerste keer is het geluid
+  //    meteen weg, maar de radio stopt pas na DOUBLE_MS: komt er nog een druk, dan speelt hij gewoon door;
+  //  - ⏭ tijdens een nummer. Twee keer drukken op de knop van een koptelefoon komt bij de app namelijk binnen als ⏭: dat
+  //    maken Android en de meeste oortjes er zelf van.
+  // Je hoort een belletje als het gelukt is.
+  const DOUBLE_MS = 600;
+  let pauseTimer = null;              // één keer op pauze gedrukt, misschien komt er nog een
+  let lastSong = null;                // { artist, title, at }: laatste nummer dat je echt hoorde, en tot wanneer
+  let notice = null;                  // { text, until }: korte melding in de kaart en in de meldingsbalk
+  function pressPause() {
+    if (pauseTimer) {
+      clearTimeout(pauseTimer);
+      pauseTimer = null;
+      lastTarget = null;              // geluid weer aan
+      if (!saveSong(180e3)) notice = { text: "Er speelt nu geen nummer om te bewaren", until: Date.now() + 5000 };
+      update();
+      return;
+    }
+    if (!playing) return;
+    pauseTimer = setTimeout(stop, DOUBLE_MS);
+    if (webAudioOk) {
+      const t = ctx.currentTime, g = master.gain;
+      g.cancelScheduledValues(t);
+      g.setValueAtTime(g.value, t);
+      g.linearRampToValueAtTime(0, t + 0.04);
+    } else if (volumeWorks) currentAudio.volume = 0;
+    else currentAudio.muted = true;
+    update();
+  }
+  // Het nummer dat je hoort. De kaart kent het volgende nummer al ~20 s voordat je het hoort: dan gaat het nog om het vorige.
+  // maxAgo: zo lang na het eind telt een nummer nog mee (je bedenkt je vaak net te laat).
+  function saveSong(maxAgo) {
+    const s = lastSong && Date.now() - lastSong.at < maxAgo ? lastSong : now.kind === "music" && now.title ? now : null;
+    if (!s || !window.RadioNummers) return false;
+    const done = window.RadioNummers.save(s);
+    notice = { text: done === "nieuw" ? `♥ Bewaard: ${s.title}` : done ? `♥ Stond er al in: ${s.title}` : "Bewaren lukt niet op dit toestel", until: Date.now() + 6000 };
+    log(notice.text);
+    if (done) { window.RadioNummers.pop(); chime(); }
+    update();
+    return true;
+  }
+  // Belletje: twee korte tonen, met de radio er even iets zachter onder.
+  function chime() {
+    if (!webAudioOk || !outNode || ctx.state !== "running") return;
+    const t = ctx.currentTime + 0.02, g = master.gain, level = levelOf(decide());
+    g.cancelScheduledValues(t);
+    g.setValueAtTime(g.value, t);
+    g.linearRampToValueAtTime(level * 0.3, t + 0.08);
+    g.setValueAtTime(level * 0.3, t + 0.45);
+    g.linearRampToValueAtTime(level, t + 0.8);
+    lastTarget = level;
+    [[880, 0], [1318.5, 0.12]].forEach(([hz, after]) => {
+      const tone = ctx.createOscillator(), v = ctx.createGain();
+      tone.frequency.value = hz;
+      v.gain.setValueAtTime(0, t + after);
+      v.gain.linearRampToValueAtTime(0.2, t + after + 0.01);
+      v.gain.exponentialRampToValueAtTime(0.001, t + after + 0.5);
+      tone.connect(v).connect(outNode);
+      tone.onended = () => v.disconnect();
+      tone.start(t + after);
+      tone.stop(t + after + 0.55);
+    });
+  }
+
+  $("play").addEventListener("click", () => (playing ? pressPause() : start()));
 
   // ---------- wat speelt er nu ----------
   // NPO geeft een lijst nummers met begin- en eindtijd (Nederlandse tijd).
@@ -775,7 +845,7 @@
   // de URL (de CDN geeft dan meteen de verse lijst), elke 3 s vragen, en bij een fout de oude
   // lijst houden (de tijden erin blijven kloppen).
   const trackMap = new Map();         // begintijd -> nummer
-  let played = [];                    // alles wat NPO de laatste uren meldde, nieuwste eerst: alleen voor "Vorige nummers" (top2000.js)
+  let played = [];                    // alles wat NPO de laatste uren meldde, nieuwste eerst: alleen voor "Vorige nummers" (nummers.js)
   let newest = null;                  // nieuwste nummer dat NPO ooit meldde (blijft staan, ook na een uur; zie npoMissing)
   let tracksOkAt = 0;                 // laatste keer dat de tracklijst binnenkwam (klok van de telefoon)
   let tracksBusy = false;
@@ -1035,7 +1105,7 @@
     const soon = (cfg.bufferLagSec - leadSec) * 1000;
     const trackStart = (t) => t.start + (inAds ? cfg.trackLiveLagSec * 1000 + soon : cfg.streamDelayMinSec * 1000 - m);
     const t = tracks.find((t) => heard >= trackStart(t) && heard <= trackEnd(t));
-    // Over hoeveel ms hoor je het begin echt? Alleen voor het feestje bij een favoriet (top2000.js), niet voor het volume.
+    // Over hoeveel ms hoor je het begin echt? Voor "nummer bewaren", niet voor het volume.
     const inMs = (x) => Math.max(0, x.start + cfg.bufferLagSec * 1000 + startupMs - heard);
     if (t) {
       const key = songKey(t.artist, t.title), s = songs.find((s) => songKey(s.artist, s.title) === key);
@@ -1052,7 +1122,8 @@
 
   // Vangnet (v19): meldt NPO nog wel nummers? Op 26-12 bleven vanaf 17:37 de tracklijst en de titels in de stream leeg,
   // terwijl er gewoon muziek draaide: de app dacht dat de DJ praatte en zette muziek zacht. Tijdens de Top 2000 weten we
-  // uit het uitzendschema (window.RadioSchema, uit top2000.js) wanneer het volgende nummer had moeten beginnen.
+  // uit het uitzendschema (window.RadioSchema, uit top2000/top2000.js) wanneer het volgende nummer had moeten beginnen.
+  // Staat de Top 2000 uit, dan is er geen schema en doet dit niets.
   // Is dat ruim voorbij en is er niets gemeld, dan is dit het nummer dat er waarschijnlijk speelt, anders null.
   // Dit kan het geluid alleen aanzetten, nooit zachter.
   function npoMissing() {
@@ -1243,11 +1314,14 @@
     return { ...c, duck: false, reason: label };
   }
 
+  const levelOf = (d) => (d.duck ? d.level ?? settings.duckLevel : 1);
   let lastLogged = "";
   function update() {
     const d = decide();
-    const level = d.duck ? (d.level ?? settings.duckLevel) : 1;
-    if (playing) setVolume(level);
+    const level = levelOf(d);
+    if (playing && !pauseTimer) setVolume(level);
+    if (playing && d.kind === "music" && now.title && !(now.inMs > 0)) lastSong = { artist: now.artist, title: now.title, at: Date.now() };
+    if (notice && Date.now() > notice.until) notice = null;
     if (playing) {
       const key = `${d.kind}|${d.duck}|${!!d.unsure}`;
       if (key !== lastLogged) {
@@ -1270,8 +1344,8 @@
     $("volBadge").hidden = !playing;
     $("volIcon").setAttribute("href", !d.duck ? "#i-vol" : level === 0 ? "#i-vol-off" : "#i-vol-low");
     $("volText").textContent = !d.duck ? "Normaal" : level === 0 ? "Stil" : "Zachter";
-    $("playIcon").setAttribute("href", playing ? "#i-stop" : "#i-play");
-    $("play").setAttribute("aria-label", playing ? "Stoppen" : "Afspelen");
+    $("playIcon").setAttribute("href", playing && !pauseTimer ? "#i-pause" : "#i-play");
+    $("play").setAttribute("aria-label", playing ? "Pauze" : "Afspelen");
 
     let title, artist;
     if (guess) { title = guess.title; artist = guess.artist; }
@@ -1296,7 +1370,7 @@
       else if (d.kind === "news" && settings.newsEveryH > 1 && newsLast) status = `Hierna weer nieuws om ${clock(newsLast + settings.newsEveryH * 3600e3)}`;
       else status = `${KINDS[d.kind].label} staat aan`;
     }
-    $("statusText").textContent = status;
+    $("statusText").textContent = notice && playing ? notice.text : status;
 
     // Knoppen
     $("override").hidden = !(playing && d.duck);
@@ -1329,6 +1403,7 @@
         title: d.kind === "music" ? (now.title || cfg.name) : title,
         artist: guess ? guess.artist : d.kind === "music" ? (now.artist || "") : (d.duck ? d.reason.replace(/,? nog \d+:\d+$/, "") : (programme ? programme.name : cfg.name)),
       };
+      if (notice && playing) meta.artist = notice.text;
       const key = JSON.stringify(meta);
       if (key !== lastMeta) {
         lastMeta = key;
@@ -1339,7 +1414,7 @@
       }
     }
 
-    // Voor top2000.js: alleen laten weten wat er speelt. Er komt niets terug.
+    // Voor nummers.js (en top2000.js, als die aanstaat): alleen laten weten wat er speelt. Er komt niets terug.
     // (heardAt: bij Arrow loop je ~45 s verder achter dan bij Radio 2; een nummer dat je nog niet hoorde is geen vorig nummer)
     const past = { station: settings.station, played, heardAt: Date.now() - stallMs() - (cfg.heardAfterSec - base.heardAfterSec) * 1000 };
     window.dispatchEvent(new CustomEvent("radiofix:now", { detail: guess
@@ -1393,7 +1468,7 @@
     tracks = []; played = []; breaks = []; newest = null; programme = null; marks = [];
     tracksOkAt = autoAdUntil = adMuteUntil = timedMuteUntil = overrideUntil = 0;
     tracksFailing = tracksBusy = false;
-    newsDecision = null;
+    newsDecision = lastSong = notice = null;
     dropDetector();
     applyLeveler();
     showStation();
@@ -1414,12 +1489,16 @@
   showStation();
 
   if ("mediaSession" in navigator) {
-    navigator.mediaSession.setActionHandler("play", () => start());
-    navigator.mediaSession.setActionHandler("pause", () => stop());
+    navigator.mediaSession.setActionHandler("play", () => (pauseTimer ? pressPause() : start()));
+    navigator.mediaSession.setActionHandler("pause", () => pressPause());
     navigator.mediaSession.setActionHandler("stop", () => stop());
     // Sneltoetsen in de meldingsbalk, op het vergrendelscherm en op je koptelefoon:
-    // 'volgende' = stil voor X minuten, 'vorige' = weer harder.
-    try { navigator.mediaSession.setActionHandler("nexttrack", () => muteForMinutes()); } catch {}
+    // 'volgende' = nummer bewaren (ook tot 20 s na het eind), anders stil voor X minuten; 'vorige' = weer harder.
+    try {
+      navigator.mediaSession.setActionHandler("nexttrack", () => {
+        if (!playing || !saveSong(now.kind === "music" ? 180e3 : 20e3)) muteForMinutes();
+      });
+    } catch {}
     try { navigator.mediaSession.setActionHandler("previoustrack", () => cancelMutes()); } catch {}
   }
 
@@ -1438,6 +1517,15 @@
   pollNowPlaying();
   pollProgramme();
   update();
+
+  // Top 2000: eigen map, alleen als hij in config.js aanstaat (top2000/LEESMIJ.md).
+  if (base.top2000) {
+    const s = document.createElement("script");
+    s.src = `top2000/start.js?v=${base.assetVersion}`;
+    document.head.append(s);
+  } else {
+    for (const k of ["radiofix.top2000", "radiofix.top2000.jaren", "radiofix.mijntop"]) localStorage.removeItem(k);   // wat de telefoon van de vorige keer bewaarde
+  }
 
   if ("serviceWorker" in navigator) {
     // Nieuwe versie (v19): een app op het startscherm blijft vaak dagen openstaan en liet dan nog de oude versie zien.
