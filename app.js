@@ -1,7 +1,8 @@
 (() => {
   "use strict";
 
-  const cfg = window.RADIO_CONFIG;
+  const base = window.RADIO_CONFIG;
+  let cfg = base;                     // instellingen van de gekozen zender (setStation)
   const $ = (id) => document.getElementById(id);
   let currentAudio = $("audio");
 
@@ -32,6 +33,8 @@
     settings.hear.traffic = true;
   }
   if (settings.hearV !== 2) { settings.hearV = 2; if (stored.hear) saveSettings(); }
+  if (!Object.hasOwn(base.stations, settings.station)) settings.station = "radio2";
+  cfg = { ...base, ...base.stations[settings.station] };
 
   for (const k of Object.keys(KINDS)) {
     const box = $("hear-" + k);
@@ -160,7 +163,7 @@
       source.connect(master);
     }
     source.connect(meter);
-    if (detector) source.connect(detector);
+    if (detector && cfg.jingles) source.connect(detector);
   }
 
   // ---------- logboek ----------
@@ -237,7 +240,7 @@
   });
 
   async function setupDetector() {
-    if (detector || !builtin.length) return;
+    if (detector || !builtin.length || !cfg.jingles || detectorState === "laden") return;
     if (!ctx.audioWorklet || typeof AudioWorkletNode === "undefined") {
       detectorState = "niet beschikbaar";
       return;
@@ -259,7 +262,7 @@
       // Stille uitgang naar de luidspreker, zodat de browser de node blijft draaien.
       node.connect(quiet);
       detector = node;
-      source.connect(detector);
+      if (cfg.jingles) source.connect(detector);
       detectorState = "actief";
       log(`Reclameherkenning gestart (${learned.length} reclames geleerd)`);
     } catch (err) {
@@ -275,7 +278,7 @@
   function onDetector(msg) {
     if (msg.type === "stats") { lastPeaks = msg.peak || {}; return; }
     if (msg.type === "learned") { addLearned(msg.template); update(); return; }
-    if (msg.type !== "hit") return;
+    if (msg.type !== "hit" || !cfg.jingles) return;
     let label = msg.id;
     if (msg.role === "learned") {
       label = "Bekende reclame";
@@ -356,28 +359,35 @@
     el.src = cfg.streamUrl + "?t=" + Date.now();
   }
 
+  let switched = false;               // andere zender gekozen terwijl de vorige nog aan het verbinden was
   async function start() {
     if (starting) return;
     starting = true;
+    switched = false;
     lastTarget = null;
     signalSeen = false;
     try {
       if (wantOwn()) {
         try { await startOwn(); } catch (err) {
+          if (switched) throw err;
           console.warn("Eigen speler lukt niet, terug naar gewoon afspelen", err);
           log(`Eigen speler lukt niet (${err.message})`);
           await startPlain();
         }
       } else if (settings.plainPlayer) await startPlain();
       else await startElement();
+    } catch (err) {
+      if (!switched) throw err;        // de vorige zender lukte niet meer, we gaan naar de nieuwe
     } finally {
       starting = false;
     }
     playing = true;
+    if (switched) { stop(); return start(); }
+    if (ctx && detectorState === "uit") setupDetector();      // de vorige zender had misschien geen herkenning
     playStartedAt = Date.now();
     marks = [];
     detectorSince = liveNow();
-    log(`Speler: ${player ? "eigen" : webAudioOk ? "gewoon" : "eenvoudig"} · ${deviceName()}`);
+    log(`Speler: ${player ? "eigen" : webAudioOk ? "gewoon" : "eenvoudig"} · ${deviceName()} · ${cfg.name}`);
     if ("mediaSession" in navigator && player) navigator.mediaSession.playbackState = "playing";
     startIcy();
     pollNowPlaying();
@@ -395,6 +405,7 @@
       if (ctx && ctx.state === "suspended") await ctx.resume();
       await currentAudio.play();
     } catch (err) {
+      if (switched) throw err;
       console.warn("Afspelen met CORS mislukt, probeer zonder", err);
       await startPlain();
     }
@@ -422,10 +433,11 @@
   // direct na de tik gebeuren, anders weigert een iPhone geluid.
   async function startOwn(viaElement = true) {
     try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch {}
-    if (graphKind !== "eigen" || ctx.state === "closed") {
+    // Zelfde aantal samples per seconde als de stream, anders kan er op elke naad tussen twee stukjes een tikje zitten.
+    if (graphKind !== "eigen" || ctx.state === "closed" || ctx.sampleRate !== cfg.sampleRate) {
       const bound = graphKind === "gewoon";
       closeGraph();
-      const context = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 48000 });
+      const context = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: cfg.sampleRate });
       const out = viaElement ? context.createMediaStreamDestination() : context.destination;
       buildGraph("eigen", context, context.createGain(), out);
       ownStream = viaElement ? out.stream : null;
@@ -576,15 +588,64 @@
   // nummer ~10 s zacht (als de titels uit de stream het niet opvingen). Daarom: een unieke ?t= in
   // de URL (de CDN geeft dan meteen de verse lijst), elke 3 s vragen, en bij een fout de oude
   // lijst houden (de tijden erin blijven kloppen).
-  const trackMap = new Map();         // startdatetime -> nummer
+  const trackMap = new Map();         // begintijd -> nummer
   let played = [];                    // alles wat NPO de laatste uren meldde, nieuwste eerst: alleen voor "Vorige nummers" (top2000.js)
   let newest = null;                  // nieuwste nummer dat NPO ooit meldde (blijft staan, ook na een uur; zie npoMissing)
   let tracksOkAt = 0;                 // laatste keer dat de tracklijst binnenkwam (klok van de telefoon)
   let tracksBusy = false;
   let tracksFailing = false;
+  function npoSongs(json) {
+    return (json.data || []).filter((t) => t.startdatetime && t.enddatetime).map((t) => {
+      // Tijdens de Top 2000 zet NPO de positie voor de titel: "#1847: Dancing In The Street". In de
+      // stream staat die er niet bij, dus eraf halen (anders lijkt hetzelfde nummer een nieuw nummer).
+      const [, nr, name] = /^(?:#(\d{1,4}):\s*)?([^]*)$/.exec(t.title || "");
+      return { start: parseNpoTime(t.startdatetime), end: parseNpoTime(t.enddatetime), artist: t.artist || "", title: name, nr: Number(nr) || 0 };
+    });
+  }
+  // Arrow geeft van elk nummer alleen de begintijd (in seconden), plus wat er nu is: een nummer (state "music") of een
+  // onderbreking ("Commercial break - ARROW NIEUWS"). Het verwachte eind van het nummer van nu volgt uit nextPollAt (dan
+  // kijkt de site zelf weer): cfg.endHintSec na het eind. Dat eind telt pas als Arrow het bevestigt met een onderbreking
+  // of een volgend nummer; tot die tijd speelt het nummer door. Je hoort alles ~75 s later, dus dat is ruim op tijd.
+  const heardAt = () => Date.now() - stallMs() - cfg.heardAfterSec * 1000;     // wat je nu hoort, in de tijd van de lijst
+  let breaks = [];                    // onderbrekingen: { kind, start, end } in de tijd van de lijst
+  function arrowSongs(json) {
+    // Alleen "live_no_track" betekent dat er geen nummer loopt; een onbekende toestand telt als muziek.
+    const t = Date.now(), music = json.state !== "live_no_track";
+    const list = (json.recentTracks || []).filter((x) => x.timestamp && x.title)
+      .map((x) => ({ start: x.timestamp * 1000, artist: x.artist || "", title: x.title, nr: 0 })).sort((a, b) => a.start - b.start);
+    list.forEach((s, i) => {
+      const old = trackMap.get(s.start) || {}, next = list[i + 1];
+      const hint = json.nextPollAt - cfg.endHintSec * 1000;
+      // Na het eind schuift nextPollAt steeds een stukje op en zegt het niets meer over het nummer.
+      s.hint = old.hint || (!next && music && hint > t ? hint : 0);
+      s.seenEnd = old.seenEnd || (!next && !music ? t : 0);
+      // (Arrow noemt het vorige nummer soms nog even "nu" vlak voor het volgende: voorbij blijft voorbij, als we het eind kennen.)
+      if (next) s.end = Math.min(s.hint || Infinity, s.seenEnd || Infinity, next.start);
+      else s.end = s.hint ? (s.seenEnd ? s.hint : Infinity) : music ? Infinity : s.seenEnd;
+    });
+    const last = list[list.length - 1], open = breaks.find((b) => b.end === Infinity);
+    // Artiest en titel zonder begintijd ("TOM ROBINSON - 2-4-6-8 MOTORWAY", vlak voor het begin): dan kan er een nummer
+    // lopen dat Arrow niet in de lijst zet. "unsure" = geluid aan.
+    const kind = music ? "" : /^commercial break$/i.test(json.artist || "") ? (/nieuws/i.test(json.title || "") ? "news" : "ads")
+      : json.artist && json.title && !/\barrow\b/i.test(json.artist + " " + json.title) ? "unsure" : "";
+    if (open && open.kind !== kind) open.end = last && last.start > open.start ? last.start : t;
+    if (kind && !(open && open.kind === kind)) breaks.push({ kind, start: open ? t : last ? Math.min(t, last.end) : t, end: Infinity });
+    breaks = breaks.filter((b) => b.end > t - 3600e3);
+    return list;
+  }
+  // Welke onderbreking hoor je nu? Hoogstens cfg.maxGapSec lang: daarna staat de lijst waarschijnlijk stil.
+  // slot = het hele uur waar het nieuws bij hoort.
+  function breakNow() {
+    const t = heardAt();
+    const b = breaks.find((x) => t >= x.start && t < Math.min(x.end, x.start + cfg.maxGapSec * 1000));
+    return !b ? null : b.kind === "unsure" ? { kind: "dj", unsure: true } : { kind: b.kind, slot: Math.round(b.start / 3600e3) * 3600e3 };
+  }
+  let polledAt = 0;
   async function pollNowPlaying() {
     if (!cfg.nowPlayingUrl || tracksBusy) return;
     tracksBusy = true;
+    polledAt = Date.now();
+    const mine = cfg;                  // intussen een andere zender gekozen? Dan telt dit antwoord niet meer
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 8000);
     try {
@@ -592,25 +653,15 @@
       const res = await fetch(cfg.nowPlayingUrl + sep + "t=" + Date.now(), { cache: "no-store", signal: ctrl.signal });
       if (!res.ok) throw new Error("HTTP " + res.status);
       const json = await res.json();
+      if (mine !== cfg) return;
       // Samenvoegen met wat we al hadden: soms geeft een server van NPO heel even een oudere lijst
       // (zonder het nieuwste nummer). Een nummer dat we gezien hebben blijft dus bekend; na een
       // uur vergeten we het.
       const all = new Map(played.map((s) => [s.start, s]));
-      for (const t of json.data || []) {
-        if (!t.startdatetime || !t.enddatetime) continue;
-        // Tijdens de Top 2000 zet NPO de positie voor de titel: "#1847: Dancing In The Street". In de
-        // stream staat die er niet bij, dus eraf halen (anders lijkt hetzelfde nummer een nieuw nummer).
-        const [, nr, name] = /^(?:#(\d{1,4}):\s*)?([^]*)$/.exec(t.title || "");
-        const song = {
-          start: parseNpoTime(t.startdatetime),
-          end: parseNpoTime(t.enddatetime),
-          artist: t.artist || "",
-          title: name,
-          nr: Number(nr) || 0,
-        };
-        trackMap.set(t.startdatetime, song);
+      for (const song of cfg.format === "arrow" ? arrowSongs(json) : npoSongs(json)) {
+        trackMap.set(song.start, song);
         all.set(song.start, song);
-        if (!newest || song.start > newest.start) newest = song;
+        if (!newest || song.start >= newest.start) newest = song;
       }
       for (const [k, t] of trackMap) if (t.end < Date.now() - 3600e3) trackMap.delete(k);
       tracks = [...trackMap.values()].sort((a, b) => b.start - a.start);
@@ -620,7 +671,7 @@
     } catch (err) {
       // Oude lijst houden: nummers die erin staan kloppen nog. Na 10 s zonder lijst (en zonder
       // titels uit de stream) weet de app niets meer, en dan blijft het geluid aan (zie infoFresh).
-      if (!tracksFailing) { tracksFailing = true; log("Tracklijst niet bereikbaar"); }
+      if (mine === cfg && !tracksFailing) { tracksFailing = true; log("Tracklijst niet bereikbaar"); }
     } finally {
       clearTimeout(timer);
       tracksBusy = false;
@@ -632,15 +683,17 @@
   let programme = null;
   async function pollProgramme() {
     if (!cfg.programmeUrl) return;
+    const mine = cfg;
+    let found = null;
     try {
       const res = await fetch(cfg.programmeUrl, { cache: "no-store" });
       if (!res.ok) throw new Error("HTTP " + res.status);
       const json = await res.json();
       const b = json && json.data && json.data.radioBroadcasts && json.data.radioBroadcasts.data && json.data.radioBroadcasts.data[0];
-      programme = b ? { name: b.name || "", presenters: (b.radioPresenters || []).map((p) => p.name).filter(Boolean).join(" & ") } : null;
-    } catch (err) {
-      programme = null;
-    }
+      found = b ? { name: b.name || "", presenters: (b.radioPresenters || []).map((p) => p.name).filter(Boolean).join(" & ") } : null;
+    } catch { /* dan zonder programma */ }
+    if (mine !== cfg) return;
+    programme = found;
     $("programme").textContent = programme ? programme.name : "";
     update();
   }
@@ -814,10 +867,10 @@
   // Is dat ruim voorbij en is er niets gemeld, dan is dit het nummer dat er waarschijnlijk speelt, anders null.
   // Dit kan het geluid alleen aanzetten, nooit zachter.
   function npoMissing() {
-    const plan = window.RadioSchema;
+    const plan = cfg.planGraceSec && window.RadioSchema;       // het schema is van NPO Radio 2
     if (!plan || !plan.length || !newest) return null;
     const g = cfg.planGraceSec, live = Date.now(), hour = (t) => Math.floor(t / 3600e3);
-    const tt = live - stallMs() - cfg.heardAfterSec * 1000;     // wat je nu hoort, in de tijd van de tracklijst
+    const tt = heardAt();
     // Binnen hetzelfde uur loopt de uitzending evenveel voor of achter als bij het laatst gemelde nummer; na het
     // nieuws begint het weer op tijd.
     const ref = newest.nr && plan.find((p) => p.nr === newest.nr);
@@ -961,8 +1014,10 @@
     // Geen verse info (tracklijst al even niet binnen en geen titels uit de stream)? Dan weet de
     // app niet of er een nummer loopt: geluid aan.
     if (playing && !infoFresh()) return { kind: "dj", unsure: true };
-    const seg = scheduled();
+    const seg = breakNow() || scheduled();
     if (seg) return seg;
+    // Zo lang geen nummer gemeld (alleen als de zender een maxGapSec heeft)? Dan klopt de lijst waarschijnlijk niet meer.
+    if (playing && cfg.maxGapSec && newest && heardAt() - newest.end > cfg.maxGapSec * 1000) return { kind: "dj", unsure: true };
     return { kind: "dj" };
   }
 
@@ -972,7 +1027,7 @@
   let playStartedAt = 0;
   function infoFresh() {
     const t = Date.now();
-    return t - Math.max(tracksOkAt, playStartedAt) < 10000 || icyLive();
+    return t - tracksOkAt < Math.max(10000, cfg.pollMs * 3) || t - playStartedAt < 10000 || icyLive();
   }
 
   const mmss = (ms) => { const s = Math.ceil(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
@@ -1019,7 +1074,7 @@
     // Nog niet aan het luisteren: laten zien welk nummer er nu op de radio is (dat hoor je als je op afspelen tikt).
     const idleSong = !playing && d.kind === "music";
     $("kindIcon").setAttribute("href", "#" + (guess ? "i-music" : playing || idleSong ? KINDS[d.kind].icon : "i-radio"));
-    $("kindText").textContent = guess ? "Waarschijnlijk nu" : playing ? KINDS[d.kind].label : idleSong ? "Nu op Radio 2" : "Radio";
+    $("kindText").textContent = guess ? "Waarschijnlijk nu" : playing ? KINDS[d.kind].label : idleSong ? cfg.nowLabel : "Radio";
     $("volBadge").hidden = !playing;
     $("volIcon").setAttribute("href", !d.duck ? "#i-vol" : level === 0 ? "#i-vol-off" : "#i-vol-low");
     $("volText").textContent = !d.duck ? "Normaal" : level === 0 ? "Stil" : "Zachter";
@@ -1030,22 +1085,22 @@
     if (guess) { title = guess.title; artist = guess.artist; }
     else if (d.kind === "music") { title = now.title || "Muziek"; artist = now.artist; }
     else if (!playing) {
-      title = "NPO Radio 2";
+      title = cfg.name;
       artist = programme ? programme.name + (programme.presenters ? ` met ${programme.presenters}` : "")
         : tracksOkAt || tracksFailing ? "Live radio" : "Kijken wat er speelt…";
     }
-    else if (d.kind === "dj") { title = programme ? programme.name : "NPO Radio 2"; artist = programme && programme.presenters ? `met ${programme.presenters}` : "Tussen de nummers"; }
-    else if (d.kind === "news") { title = "Nieuws"; artist = "NOS"; }
+    else if (d.kind === "dj") { title = programme ? programme.name : cfg.name; artist = programme && programme.presenters ? `met ${programme.presenters}` : d.unsure ? "Live radio" : "Tussen de nummers"; }
+    else if (d.kind === "news") { title = "Nieuws"; artist = cfg.newsBy; }
     else if (d.kind === "weather") { title = "Het weer"; artist = "Weerbericht"; }
     else if (d.kind === "traffic") { title = "Verkeer"; artist = "Files en flitsers"; }
-    else { title = "Reclame"; artist = "STER"; }
+    else { title = "Reclame"; artist = cfg.adsBy; }
     $("title").textContent = title;
     $("artist").textContent = artist || "";
     let status = d.reason;
     if (!playing) status = starting ? "Verbinden…" : "Tik op afspelen om te luisteren";
     else if (!d.duck && d.reason === KINDS[d.kind].label) {
       // Staat aan: iets nuttigers laten zien dan nog een keer de naam.
-      if (d.kind === "music") status = programme ? programme.name + (programme.presenters ? ` · ${programme.presenters}` : "") : "NPO Radio 2";
+      if (d.kind === "music") status = programme ? programme.name + (programme.presenters ? ` · ${programme.presenters}` : "") : cfg.name;
       else if (d.kind === "news" && settings.newsEveryH > 1 && newsLast) status = `Hierna weer nieuws om ${clock(newsLast + settings.newsEveryH * 3600e3)}`;
       else status = `${KINDS[d.kind].label} staat aan`;
     }
@@ -1068,8 +1123,8 @@
     $("newsInfo").textContent = nextNewsText();
     $("offWord").textContent = settings.duckLevel === 0 ? "stil" : settings.duckLevel <= 0.1 ? "heel zacht" : "zachter";
 
-    $("detectorInfo").textContent =
-      detectorState === "actief" && playing ? `Herkenning actief · ${learned.length} reclames geleerd`
+    $("detectorInfo").textContent = !cfg.jingles ? "Volgens de lijst van Arrow"
+      : detectorState === "actief" && playing ? `Herkenning actief · ${learned.length} reclames geleerd`
       : detectorState === "laden" ? "Herkenning start…"
       : detectorState === "niet beschikbaar" || (playing && !webAudioOk) ? "Automatisch herkennen lukt niet op dit toestel"
       : `Herkend aan het STER-geluid${learned.length ? ` · ${learned.length} geleerd` : ""}`;
@@ -1079,8 +1134,8 @@
     // Meldingsbalk: alleen bijwerken als er iets verandert (geen geflikker elke seconde).
     if ("mediaSession" in navigator) {
       const meta = {
-        title: d.kind === "music" ? (now.title || "NPO Radio 2") : title,
-        artist: guess ? guess.artist : d.kind === "music" ? (now.artist || "") : (d.duck ? d.reason.replace(/,? nog \d+:\d+$/, "") : (programme ? programme.name : "NPO Radio 2")),
+        title: d.kind === "music" ? (now.title || cfg.name) : title,
+        artist: guess ? guess.artist : d.kind === "music" ? (now.artist || "") : (d.duck ? d.reason.replace(/,? nog \d+:\d+$/, "") : (programme ? programme.name : cfg.name)),
       };
       const key = JSON.stringify(meta);
       if (key !== lastMeta) {
@@ -1093,7 +1148,8 @@
     }
 
     // Voor top2000.js: alleen laten weten wat er speelt. Er komt niets terug.
-    const past = { played, heardAt: Date.now() - stallMs() };
+    // (heardAt: bij Arrow loop je ~45 s verder achter dan bij Radio 2; een nummer dat je nog niet hoorde is geen vorig nummer)
+    const past = { station: settings.station, played, heardAt: Date.now() - stallMs() - (cfg.heardAfterSec - base.heardAfterSec) * 1000 };
     window.dispatchEvent(new CustomEvent("radiofix:now", { detail: guess
       ? { ...past, playing, kind: "music", title: guess.title, artist: guess.artist, nr: guess.nr, inMs: 0, guess: true }
       : { ...past, playing, kind: d.kind, title: now.title || "", artist: now.artist || "", nr: now.nr || 0, inMs: playing ? now.inMs || 0 : 0, guess: false } }));
@@ -1108,7 +1164,7 @@
   }
   function renderSummary() {
     const on = [], off = [];
-    for (const k of Object.keys(KINDS)) {
+    for (const k of cfg.kinds) {
       let w = SUM_WORDS[k];
       if (k === "news" && settings.hear.news && settings.newsEveryH > 1) w += ` (1× per ${settings.newsEveryH} uur)`;
       (settings.hear[k] ? on : off).push(w);
@@ -1127,6 +1183,43 @@
     return "Nu gemeten: " + parts.join(" · ");
   }
 
+  // ---------- zender kiezen ----------
+  // Speelt de radio, dan gaat de nieuwe zender meteen aan. Alles wat we van de vorige zender wisten wordt vergeten.
+  function setStation(id) {
+    if (id === settings.station) return;
+    const wasPlaying = playing;
+    if (playing) stop();
+    if (starting) {                    // nog aan het verbinden: afbreken, start() begint daarna met de nieuwe zender
+      switched = true;
+      if (player) player.stop();
+      else { currentAudio.removeAttribute("src"); currentAudio.load(); }
+    }
+    settings.station = id;
+    saveSettings();
+    cfg = { ...base, ...base.stations[id] };
+    trackMap.clear();
+    tracks = []; played = []; breaks = []; newest = null; programme = null; marks = [];
+    tracksOkAt = autoAdUntil = adMuteUntil = timedMuteUntil = overrideUntil = 0;
+    tracksFailing = tracksBusy = false;
+    newsDecision = null;
+    applyLeveler();
+    showStation();
+    log(`Zender: ${cfg.name}`);
+    if (wasPlaying) start(); else pollNowPlaying();
+    pollProgramme();
+    update();
+  }
+  function showStation() {
+    document.body.dataset.station = settings.station;
+    $("stationName").textContent = cfg.name;
+    $("programme").textContent = "";
+    for (const r of document.querySelectorAll('input[name="station"]')) r.checked = r.value === settings.station;
+  }
+  for (const r of document.querySelectorAll('input[name="station"]')) {
+    r.addEventListener("change", () => { if (r.checked) setStation(r.value); });
+  }
+  showStation();
+
   if ("mediaSession" in navigator) {
     navigator.mediaSession.setActionHandler("play", () => start());
     navigator.mediaSession.setActionHandler("pause", () => stop());
@@ -1143,8 +1236,10 @@
   // Tracklijst alleen vaak ophalen als de radio speelt. Nog niet aan het luisteren: rustiger, en alleen als de
   // pagina in beeld is, zodat er steeds staat wat er nu op de radio is.
   const idleInView = () => !playing && document.visibilityState === "visible";
-  setInterval(() => { if (playing) pollNowPlaying(); }, cfg.pollMs);
-  setInterval(() => { if (idleInView()) pollNowPlaying(); }, cfg.idlePollMs);
+  setInterval(() => {
+    const every = playing ? cfg.pollMs : idleInView() ? cfg.idlePollMs : Infinity;
+    if (Date.now() - polledAt >= every - 500) pollNowPlaying();
+  }, 1000);
   document.addEventListener("visibilitychange", () => { if (idleInView()) { pollNowPlaying(); pollProgramme(); } });
   setInterval(pollProgramme, 60 * 1000);
   pollNowPlaying();

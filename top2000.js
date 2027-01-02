@@ -272,11 +272,14 @@
     // Schrijfwijze verschilt soms ("I Would Die 4 U"): tijdens de uitzending telt het nummer in de titel.
     return d.nr && t > cfg.from && t < cfg.to ? byPos.get(d.nr) || null : null;
   }
+  // Op een andere zender dan Radio 2 (v22) blijft de info over een nummer uit de lijst gewoon staan, maar zegt het niets
+  // over hoe ver de uitzending van de Top 2000 is.
+  const onRadio2 = () => now.station !== "arrow";
   function renderNow() {
     const real = now.kind === "music" ? findSong(now) : null, fans = fansOf(real);
     const key = demo ? "voorbeeld" : real ? real.key : "", cover = real ? real.key : "";
     shownPos = real ? real.pos : 0;
-    if (real && !now.guess && Date.now() > cfg.from && Date.now() < cfg.to) reached = Math.min(reached, real.pos);
+    if (real && onRadio2() && !now.guess && Date.now() > cfg.from && Date.now() < cfg.to) reached = Math.min(reached, real.pos);
     if (key !== shownKey) {
       shownKey = key;
       $("hero").classList.toggle("fav", fans.length > 0);
@@ -284,7 +287,7 @@
       $("t2k").classList.remove("has-pics");
       // Een voorbeeld (?feest=...) gaat over een ander nummer dan er speelt: daar hoort geen favoriet of positie bij.
       $("t2k").replaceChildren(demo ? el("div", "t2k-tags", el("span", "fav-badge", "Voorbeeld van het feestje"))
-        : real ? el("div", "t2k-tags", fans.length > 0 && el("span", "fav-badge", `★ Favoriet van ${names(fans)}`), el("span", "nr", `Nr. ${real.pos}`), trend(real), real.year && el("span", "yr", String(real.year))) : "");
+        : real ? el("div", "t2k-tags", fans.length > 0 && el("span", "fav-badge", `★ Favoriet van ${names(fans)}`), el("span", "nr", onRadio2() ? `Nr. ${real.pos}` : `Top 2000: nr. ${real.pos}`), trend(real), real.year && el("span", "yr", String(real.year))) : "");
     }
     if (cover !== coverKey) {
       coverKey = cover;
@@ -364,7 +367,7 @@
     const out = [];
     list.forEach((e, i) => {
       const newer = list[i - 1];
-      if (newer && newer.song && e.song) {
+      if (onRadio2() && newer && newer.song && e.song) {
         for (let p = newer.song.pos + 1; p < e.song.pos; p++) {
           const s = byPos.get(p);        // geplande tijden kloppen op ~2,5 min na
           if (!s || s.time < e.time - 180e3 || s.time > newer.time + 180e3) continue;
@@ -535,6 +538,7 @@
   // ---------- aan de slag ----------
   function renderAll() { startDemo(); renderNow(); renderPast(); renderGroup(); }
   window.addEventListener("radiofix:now", (e) => {
+    if (now.station && e.detail.station !== now.station) { current = null; shownKey = pastKey = null; $("about").hidden = true; }   // andere zender
     now = e.detail;
     renderAll();
     loadChart();

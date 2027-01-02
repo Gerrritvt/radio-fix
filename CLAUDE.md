@@ -1,7 +1,7 @@
 # Radio Fix: overdracht voor volgende sessies
 
 ## Doel
-Webapp (PWA) om **NPO Radio 2** live te luisteren op een **Android-telefoon**, in eerste
+Webapp (PWA) om **NPO Radio 2** en (v22) **Arrow Classic Rock** live te luisteren op een **Android-telefoon**, in eerste
 instantie voor de **Top 2000** (vanaf 25 december). De gebruiker wil:
 - **per onderdeel kiezen** wat hoorbaar is (v7): muziek, nieuws, weer, verkeer, DJ en
   tussendoor, reclame. Standaard (v10) **muziek, nieuws, weer en verkeer** aan (DJ en reclame
@@ -23,7 +23,7 @@ geef stappen voor mobiel (Chrome op Android, GitHub in de mobiele browser).
   het versienummer `?v=N` in `index.html` (8 plekken), `assetVersion` in `config.js`
   (voor de worklet-bestanden) **en** in `sw.js` (de `FILES`-lijst plus de `CACHE`-naam).
   GitHub Pages cachet 10 minuten. Zonder dit nummer laadde de telefoon de nieuwe HTML met
-  een oud script, en dan werkte niets meer. Huidige versie: **v21**.
+  een oud script, en dan werkte niets meer. Huidige versie: **v22**.
 - **Zelf vernieuwen (v19)**: komt de app terug in beeld, dan zoekt hij naar een nieuwe versie en herlaadt zodra de radio niet speelt
   (`renew()` onderin `app.js`, vergelijkt `assetVersion` met de cachenaam `radiofix-vN`). Tot v18 bleef een app op het startscherm
   de oude versie tonen tot hij echt opnieuw werd geopend. Herkennen: v17 en later zegt vóór het afspelen "Tik op afspelen om te
@@ -78,6 +78,8 @@ geef stappen voor mobiel (Chrome op Android, GitHub in de mobiele browser).
   sinds 1999) en "Onze Top 2000" (aftellen, lijst, statistieken per persoon). **Los van het geluid**: luistert alleen
   naar het event `radiofix:now` dat `update()` in `app.js` verstuurt, en stuurt alleen het uitzendschema terug (vangnet, v19). De
   gebruiker wil dat de hoofdfunctie (hard/zacht) hierdoor niet verandert. Zie "Top 2000" hieronder.
+- `tools/e2e-zender.js` (v22, echte klok, ~40 s: zender kiezen, ook tijdens het spelen en snel achter elkaar) en
+  `tools/e2e-arrow.js` (v22, nepklok: speelt echte antwoorden van arrow.nl na uit `tools/arrow-lijst.json`); moeten "Alles goed" geven.
 - `tools/e2e-vorige.js` (v20, nepklok): "Vorige nummers", zie "Top 2000" hieronder; moet "Alles goed" geven.
 - `verhalen.js` (v11): korte, zelfgeschreven verhalen `[artiest, titel, jaar, verhaal]`. Geen teksten van NPO
   overnemen.
@@ -87,6 +89,27 @@ geef stappen voor mobiel (Chrome op Android, GitHub in de mobiele browser).
 - `sw.js`: service worker. Network-first met `cache: "no-cache"`; de stream en de NPO-API
   worden nooit gecachet.
 - `manifest.webmanifest` en `icons/`: maken de app installeerbaar ("Toevoegen aan startscherm").
+
+## Zenders (v22, gemeten 2-1-2027)
+Bovenin kies je NPO Radio 2 of Arrow Classic Rock (`settings.station`, standaard Radio 2). `cfg` in `app.js` = `RADIO_CONFIG` met daaroverheen
+`stations.<zender>`; `setStation()` wist wat er van de vorige zender bekend was en speelt meteen door. Iets in `index.html` dat maar bij één
+zender hoort krijgt `data-only="radio2"` of `data-only="arrow"`. De instellingen (ook "nieuws 1x per 2 uur") gelden voor beide zenders samen.
+
+**Arrow Classic Rock**
+- **Stream** `https://stream.player.arrow.nl/arrow` (MP3, 192 kbps, **44,1 kHz**, CORS OK; `/arrowcr` = 96 kbps). Geen reclame vooraf bij het
+  verbinden. Buffer bij het verbinden **35-37 s** (NPO: 22 s). De titels staan er als ICY in, maar een browser mag ze **niet** opvragen
+  (`Icy-MetaData` staat niet in `Access-Control-Allow-Headers`), dus `icy: null`. Er zijn geen STER-geluiden: `jingles: false`.
+- **Lijst** `https://www.arrow.nl/api/nowplaying` (CORS `*`, van hun eigen site): `recentTracks` (10 nummers, `timestamp` = begin in seconden),
+  `state` `music` of `live_no_track`, en bij een onderbreking `artist: "Commercial break"` met `title: "ARROW NIEUWS"` of
+  `"ARROW C R - COMMERCIALS"`. Zo weet de app bij Arrow wat nieuws en reclame is, zonder klok of geluidjes. App: 1x per 10 s tijdens het luisteren, anders 1x per 30 s.
+- **Eind van een nummer** staat er niet in, maar `nextPollAt` is steeds het eind + 30 s (`endHintSec`; klopte 5 van de 5 keer op 0-2 s). Het telt
+  pas als Arrow het bevestigt (onderbreking of volgend nummer); tot dan speelt het nummer door. Zie `arrowSongs()`.
+- **Vertraging**: een nieuw nummer staat 32-46 s na `timestamp` in de lijst; je hoort het ~75 s na `timestamp` (live 33-42 s, plus de buffer). Ruim op tijd.
+- **Live getest** in Chromium (reclame live 09:12:47-09:15:02, in de app 35,3 s later): zacht 16 s na het begin van de reclame, weer hard 4 s
+  voor het eind. Daarna bijgesteld naar 76 s na het eind van het nummer (was 84), dus nu ~8 s. Nieuws 08:59:56-09:01:56, uitgeschreven met Whisper.
+- **Bij twijfel aan**: onbekende `state`, lijst 30 s niet bereikbaar, artiest en titel zonder begintijd (`unsure`), of een onderbreking of
+  gat langer dan `maxGapSec` (240 s; nieuwsblok van 09:00: 151 s, reclame van 09:12: 134 s).
+- **Blijft**: open je de app tijdens het nieuws of de reclame, dan is het eind van het vorige nummer onbekend en blijft het eerst ~80 s hard.
 
 ## Hoe app.js beslist (`classify()` en `decide()`)
 `classify()` bepaalt wat je **nu hoort** (alles in "app-tijd": wat uit de luidspreker komt):
@@ -347,8 +370,8 @@ Overige onderdelen:
 - **Volgend jaar**: `top2000` in `config.js` aanpassen (`edition`, `chartUrl`, `from`, `to`, `people`).
 
 ## Ontwikkelomgeving (Claude Code cloud)
-- De cloud-omgeving **`radio-fix`** staat `icecast.omroep.nl`, `www.nporadio2.nl` en
-  `nporadio2.nl` toe. `gerrritvt.github.io` staat er **niet** in: test lokaal.
+- De cloud-omgeving **`radio-fix`** staat `icecast.omroep.nl`, `www.nporadio2.nl`, `nporadio2.nl`, `npo.nl` en (v22)
+  `stream.player.arrow.nl`, `www.arrow.nl`, `arrow.nl` en `stream.gal.io` toe. `gerrritvt.github.io` staat er **niet** in: test lokaal.
 - Lokaal testen: `python3 -m http.server 8123` in de repo, daarna Playwright met
   `proxy: {server: process.env.HTTPS_PROXY, bypass: 'localhost'}`, `ignoreHTTPSErrors: true`,
   `timezoneId: 'Europe/Amsterdam'`, `devices['Pixel 7']` en
