@@ -19,11 +19,11 @@ geef stappen voor mobiel (Chrome op Android, GitHub in de mobiele browser).
 - App: https://gerrritvt.github.io/radio-fix/ (GitHub Pages, branch `main`, root).
 - Pushen naar `main` = deployen (duurt ongeveer 1 minuut). Deploy-status:
   `gh api repos/Gerrritvt/radio-fix/actions/runs --jq '.workflow_runs[0]'`
-- **Na elke wijziging aan app.js, config.js, style.css, jingles.js, verhalen.js, top2000.js, feest.js, speler.js of detector-*.js:** verhoog
-  het versienummer `?v=N` in `index.html` (8 plekken), `assetVersion` in `config.js`
+- **Na elke wijziging aan app.js, config.js, style.css, jingles.js, verhalen.js, top2000.js, feest.js, speler.js, vergelijk.js of detector-*.js:** verhoog
+  het versienummer `?v=N` in `index.html` (10 plekken), `assetVersion` in `config.js`
   (voor de worklet-bestanden) **en** in `sw.js` (de `FILES`-lijst plus de `CACHE`-naam).
   GitHub Pages cachet 10 minuten. Zonder dit nummer laadde de telefoon de nieuwe HTML met
-  een oud script, en dan werkte niets meer. Huidige versie: **v22**.
+  een oud script, en dan werkte niets meer. Huidige versie: **v23**.
 - **Zelf vernieuwen (v19)**: komt de app terug in beeld, dan zoekt hij naar een nieuwe versie en herlaadt zodra de radio niet speelt
   (`renew()` onderin `app.js`, vergelijkt `assetVersion` met de cachenaam `radiofix-vN`). Tot v18 bleef een app op het startscherm
   de oude versie tonen tot hij echt opnieuw werd geopend. Herkennen: v17 en later zegt vóór het afspelen "Tik op afspelen om te
@@ -78,6 +78,8 @@ geef stappen voor mobiel (Chrome op Android, GitHub in de mobiele browser).
   sinds 1999) en "Onze Top 2000" (aftellen, lijst, statistieken per persoon). **Los van het geluid**: luistert alleen
   naar het event `radiofix:now` dat `update()` in `app.js` verstuurt, en stuurt alleen het uitzendschema terug (vangnet, v19). De
   gebruiker wil dat de hoofdfunctie (hard/zacht) hierdoor niet verandert. Zie "Top 2000" hieronder.
+- `vergelijk.js` (v23): haalt de Arrow-stream een tweede keer op om te horen of er een reclame vooraf speelt en hoe ver je achterloopt,
+  zie "Reclame vooraf". `tools/e2e-vooraf.js` (echte klok, ~1 min, 10 situaties; heeft een opname nodig van >= 110 s) moet "Alles goed" geven.
 - `tools/e2e-zender.js` (v22, echte klok, ~40 s: zender kiezen, ook tijdens het spelen en snel achter elkaar) en
   `tools/e2e-arrow.js` (v22, nepklok: speelt echte antwoorden van arrow.nl na uit `tools/arrow-lijst.json`); moeten "Alles goed" geven.
 - `tools/e2e-vorige.js` (v20, nepklok): "Vorige nummers", zie "Top 2000" hieronder; moet "Alles goed" geven.
@@ -96,9 +98,9 @@ Bovenin kies je NPO Radio 2 of Arrow Classic Rock (`settings.station`, standaard
 zender hoort krijgt `data-only="radio2"` of `data-only="arrow"`. De instellingen (ook "nieuws 1x per 2 uur") gelden voor beide zenders samen.
 
 **Arrow Classic Rock**
-- **Stream** `https://stream.player.arrow.nl/arrow` (MP3, 192 kbps, **44,1 kHz**, CORS OK; `/arrowcr` = 96 kbps). Geen reclame vooraf bij het
-  verbinden. Buffer bij het verbinden **35-37 s** (NPO: 22 s). De titels staan er als ICY in, maar een browser mag ze **niet** opvragen
-  (`Icy-MetaData` staat niet in `Access-Control-Allow-Headers`), dus `icy: null`. Er zijn geen STER-geluiden: `jingles: false`.
+- **Stream** `https://stream.player.arrow.nl/arrow` (MP3, 192 kbps, **44,1 kHz**, CORS OK; `/arrowcr` = 96 kbps). Soms een reclame vooraf
+  (zie hieronder). Buffer bij het verbinden **35-37 s** (NPO: 22 s). De titels staan er als ICY in, maar een browser mag ze **niet** opvragen
+  (`Icy-MetaData` staat niet in `Access-Control-Allow-Headers`), dus `icy: null`. Er zijn geen STER-geluiden, wel een eigen startgeluid (zie hieronder).
 - **Lijst** `https://www.arrow.nl/api/nowplaying` (CORS `*`, van hun eigen site): `recentTracks` (10 nummers, `timestamp` = begin in seconden),
   `state` `music` of `live_no_track`, en bij een onderbreking `artist: "Commercial break"` met `title: "ARROW NIEUWS"` of
   `"ARROW C R - COMMERCIALS"`. Zo weet de app bij Arrow wat nieuws en reclame is, zonder klok of geluidjes. App: 1x per 10 s tijdens het luisteren, anders 1x per 30 s.
@@ -109,7 +111,33 @@ zender hoort krijgt `data-only="radio2"` of `data-only="arrow"`. De instellingen
   voor het eind. Daarna bijgesteld naar 76 s na het eind van het nummer (was 84), dus nu ~8 s. Nieuws 08:59:56-09:01:56, uitgeschreven met Whisper.
 - **Bij twijfel aan**: onbekende `state`, lijst 30 s niet bereikbaar, artiest en titel zonder begintijd (`unsure`), of een onderbreking of
   gat langer dan `maxGapSec` (240 s; nieuwsblok van 09:00: 151 s, reclame van 09:12: 134 s).
-- **Blijft**: open je de app tijdens het nieuws of de reclame, dan is het eind van het vorige nummer onbekend en blijft het eerst ~80 s hard.
+- **Blijft**: open je de app tijdens het nieuws of midden in de reclame, dan is het eind van het vorige nummer onbekend en blijft het eerst ~75 s
+  hard. Idee: de lengte van het nummer opzoeken (bijv. iTunes Search API), dan is te berekenen of het al voorbij moet zijn.
+
+**Startgeluid van de reclame (v23)**: elk blok heeft vooraan hetzelfde geluidje (`arrow-start` in `jingles.js`, rol `start`, `station: "arrow"`).
+Gemaakt van 2-1 09:12:48 en 10:13:10 (score 0,97); daarna herkend om 10:44:49 (0,92; live in de app 0,89-0,92). Aan het eind van een blok 0,78-0,81,
+al het andere in ~95 min hooguit 0,43. Drempel 0,87. Meestal is het de start van het blok (zacht na ~2 s in plaats van ~6 s), maar om 10:44 kwam er eerst een
+spotje van de Belastingdienst van 34 s. Trek dus **geen** conclusie uit het ontbreken ervan; de lijst (`songTailSec`) zet het geluid ook dan
+zacht. Er wordt bij Arrow niet geleerd (`learnAds: false`).
+
+## Reclame vooraf en achterstand (v23, klacht 2-1-2027, alleen Arrow)
+**De klacht**: "als ik een tijdje niet heb geluisterd, begint hij met een Kruidvat-advertentie. Daarna hoor ik sowieso nog reclames." (v22)
+- **Vermoeden**: de server van Arrow (AIS) plakt per luisteraar een spot vóór de uitzending. Die staat niet in de lijst, en alles erna hoor je
+  zoveel later: de app zet het geluid dan te vroeg zacht en weer hard terwijl de gewone reclame nog loopt. **Vanuit de cloud-omgeving niet na
+  te bootsen**: ~20 nieuwe verbindingen (zonder cookie, als Android, iPhone en vanaf arrow.nl) kregen nooit een spot. Getest met nagemaakte spots.
+- **Oplossing** (`compare` in `config.js`, `beginSync()` in `app.js`, `vergelijk.js`):
+  1. een korte verbinding vooraf (`primer`), in de hoop dat die de spot krijgt; afspelen wacht daar hoogstens 1,5 s op;
+  2. een tweede verbinding (`reference`) tegelijk met het afspelen. Twee verbindingen met de uitzending zijn tot op de byte gelijk, dus een AudioWorklet
+     kan vergelijken of je de uitzending hoort (gelijk: score >= 0,93, al het andere <= 0,80, drempel 0,87). Kost ~1-2 MB per keer afspelen;
+  3. de eerste ~2 s zijn zacht (hoogstens 4 s); na 3 s geen gelijkenis = spot: zacht, één keer opnieuw verbinden, en hard zodra de uitzending er is;
+  4. de echte achterstand wordt gemeten (`extraMs`; Arrow 34,9-35,4 s) en in alle vensters verwerkt, dus ook de lengte van de spot.
+  Lukt het vergelijken niet, dan blijft het geluid aan en gelden de vaste vertragingen.
+- **Verbinding weg (v23, beide zenders, gewone speler)**: Chrome verbindt `<audio>` zelf opnieuw zonder dat de pagina het merkt, en plakt de nieuwe buffer achter
+  de oude: 22 s (Arrow 35 s) dubbel geluid, en daarna loop je zoveel verder achter. `watchConnection()` merkt het via een `PerformanceObserver` (de
+  eerste verbinding is klaar) en verbindt opnieuw op het punt waar het oude geluid op is: naadloos. Staat het geluid 8 s stil, dan ook.
+  Nepklok-tests met een eindig bestand als stream zetten `PerformanceObserver` uit.
+- **Live getest** 2-1 in Chromium, gewone en eigen speler, 9 en 23 min: uitzending herkend na ~1 s; reclame van 10:13 zacht na ~6 s (toen nog zonder
+  startgeluid) en weer hard 2 s voor het eind; reclame van 10:44 zacht na ~2 s en weer hard bij het nummer; geen vals alarm. **Nog niet op een telefoon met een echte spot**: vraag bij een klacht om het logboek. Daarin staat dan "Reclame vooraf".
 
 ## Hoe app.js beslist (`classify()` en `decide()`)
 `classify()` bepaalt wat je **nu hoort** (alles in "app-tijd": wat uit de luidspreker komt):

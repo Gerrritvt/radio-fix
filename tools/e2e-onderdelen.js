@@ -52,6 +52,7 @@ function check(name, got, want) {
     body: JSON.stringify({ data: { radioBroadcasts: { data: [{ name: "Testprogramma", radioPresenters: [{ name: "Test DJ" }] }] } } }) }));
   // Speeltijd van het geluid volgt de nepklok (anders lijkt elke sprong in de tijd een hapering).
   await context.addInitScript(() => {
+    delete window.PerformanceObserver;      // de nep-stream is een eindig bestand: dat is hier geen weggevallen verbinding
     const real = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, "currentTime");
     const t0 = new WeakMap();
     Object.defineProperty(HTMLMediaElement.prototype, "currentTime", {

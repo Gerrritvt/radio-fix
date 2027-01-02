@@ -42,6 +42,7 @@ function check(name, got, want) {
     return ok([]);
   });
   await context.addInitScript(() => {
+    delete window.PerformanceObserver;      // de nep-stream is een eindig bestand: dat is hier geen weggevallen verbinding
     const real = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, "currentTime");
     const t0 = new WeakMap();
     Object.defineProperty(HTMLMediaElement.prototype, "currentTime", {

@@ -27,6 +27,7 @@ async function play(browser, from, to, { lastNews = 0 } = {}) {
     if (!localStorage.getItem("radiofix.settings")) localStorage.setItem("radiofix.settings", JSON.stringify({ station: "arrow", hearV: 2 }));
     if (lastNews) localStorage.setItem("radiofix.lastNews", String(lastNews));
     // Speeltijd van het geluid volgt de nepklok (anders lijkt elke sprong in de tijd een hapering).
+    delete window.PerformanceObserver;      // de nep-stream is een eindig bestand: dat is hier geen weggevallen verbinding
     const real = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, "currentTime"), t0 = new WeakMap();
     Object.defineProperty(HTMLMediaElement.prototype, "currentTime", {
       get() { const r = real.get.call(this); if (this.paused) return r; if (!t0.has(this)) t0.set(this, Date.now() - r * 1000); return (Date.now() - t0.get(this)) / 1000; },

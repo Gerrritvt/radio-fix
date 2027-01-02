@@ -11,7 +11,7 @@
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <!-- Alvast verbinden met NPO, zodat het nummer dat nu speelt er meteen staat. -->
   <link rel="preconnect" href="https://www.nporadio2.nl" crossorigin>
-  <link rel="stylesheet" href="style.css?v=22">
+  <link rel="stylesheet" href="style.css?v=23">
 </head>
 <body data-station="radio2">
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -165,7 +165,8 @@
       <ul class="how">
         <li>Radio Fix speelt <b>NPO Radio 2</b> of <b>Arrow Classic Rock</b> live af, net als de gewone radio. Kies bovenin de zender.</li>
         <li data-only="radio2">Bij NPO Radio 2 weet de app wanneer er een nummer speelt: uit de lijst van gedraaide nummers van NPO en uit de titel in de stream.</li>
-        <li data-only="arrow">Bij Arrow staat in de lijst op arrow.nl wanneer er een nummer, nieuws of reclame is.</li>
+        <li data-only="arrow">Bij Arrow staat in de lijst op arrow.nl wanneer er een nummer, nieuws of reclame is.
+          Begint Arrow met een reclame vooraf, dan merkt de app dat en staat die zacht.</li>
         <li data-only="radio2">Reclame herkent de app aan het STER-geluidje tussen de spotjes. Nieuws, weer en verkeer schat hij op de klok.</li>
         <li>Wat je niet wilt horen, gaat vanzelf zachter. Muziek nooit: bij twijfel blijft het geluid aan.</li>
         <li>Staat iets ten onrechte zacht? Tik op <b>Toch harder</b>.</li>
@@ -213,12 +214,14 @@
   </main>
 
   <audio id="audio" preload="none"></audio>
-  <script src="config.js?v=22"></script>
-  <script src="jingles.js?v=22"></script>
-  <script src="verhalen.js?v=22"></script>
-  <script src="feest.js?v=22"></script>
-  <script src="top2000.js?v=22"></script>
-  <script src="speler.js?v=22"></script>
-  <script src="app.js?v=22"></script>
+  <script src="config.js?v=23"></script>
+  <script src="jingles.js?v=23"></script>
+  <script src="verhalen.js?v=23"></script>
+  <script src="feest.js?v=23"></script>
+  <script src="top2000.js?v=23"></script>
+  <script src="speler.js?v=23"></script>
+  <script src="detector-core.js?v=23"></script>
+  <script src="vergelijk.js?v=23"></script>
+  <script src="app.js?v=23"></script>
 </body>
 </html>
