@@ -1,5 +1,46 @@
 // Instellingen, gemeten tegen de echte NPO-bronnen (zie CLAUDE.md).
 window.RADIO_CONFIG = {
+  // Zenders (v22). NPO Radio 2 gebruikt alles hieronder; een andere zender vervangt wat bij hem anders is.
+  // Leeg (""/null/[]) = die bron is er niet. kinds: de onderdelen die de app bij deze zender uit elkaar kan houden.
+  // jingles: luistert de app naar het STER-geluid?
+  name: "NPO Radio 2",
+  nowLabel: "Nu op Radio 2",
+  jingles: true,
+  sampleRate: 48000,
+  newsBy: "NOS",
+  adsBy: "STER",
+  kinds: ["music", "news", "weather", "traffic", "dj", "ads"],
+  stations: {
+    radio2: {},
+    arrow: {
+      name: "Arrow Classic Rock",
+      nowLabel: "Nu op Arrow",
+      streamUrl: "https://stream.player.arrow.nl/arrow",
+      sampleRate: 44100,
+      // Nummer van nu, de tien ervoor, en of er nieuws of reclame is (arrowSongs in app.js). Rustig vragen: dit is hun eigen site.
+      nowPlayingUrl: "https://www.arrow.nl/api/nowplaying",
+      format: "arrow",
+      pollMs: 10000,
+      idlePollMs: 30000,
+      programmeUrl: "",
+      icy: null,                       // titels in de stream zijn er wel, maar een browser mag ze niet opvragen
+      endHintSec: 30,                  // nextPollAt is steeds het eind van het nummer + 30 s
+      // Gemeten 2-1-2027: je loopt 35-37 s achter op live (in Chromium 35,3), en live loopt 33-42 s achter op de begintijden.
+      // Het eind van een nummer hoor je 68-70 s na het opgegeven eind; met songMarginSec erbij blijft het hard tot 76 s.
+      bufferLagSec: 35,
+      streamDelayMinSec: 70,
+      streamDelayMaxSec: 72,
+      heardAfterSec: 76,
+      maxGapSec: 240,                  // langer geen nummer: lijst staat waarschijnlijk stil, geluid aan (nieuwsblok: 151 s, reclame: 134 s)
+      planGraceSec: null,
+      schedule: [],
+      jingles: false,
+      kinds: ["music", "news", "dj", "ads"],
+      newsBy: "Arrow",
+      adsBy: "Arrow",
+    },
+  },
+
   // Live stream van NPO Radio 2 (MP3).
   streamUrl: "https://icecast.omroep.nl/radio2-bb-mp3",
 
@@ -156,5 +197,5 @@ window.RADIO_CONFIG = {
   },
 
   // Zelfde nummer als ?v= in index.html: voor de bestanden van de AudioWorklet.
-  assetVersion: 21,
+  assetVersion: 22,
 };

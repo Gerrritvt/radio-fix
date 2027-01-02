@@ -39,6 +39,11 @@ main {
 .station { margin: 1px 0 0; color: var(--muted); font-size: .9rem; }
 #programme:not(:empty)::before { content: " · "; }
 
+/* ---------- zender kiezen ---------- */
+.stations { background: var(--card); border-radius: 14px; }
+.stations span { padding: 11px 4px; font-size: .92rem; }
+body[data-station="arrow"] [data-only="radio2"], body[data-station="radio2"] [data-only="arrow"] { display: none; }
+
 /* ---------- "Nu"-kaart ---------- */
 .hero {
   position: relative;
