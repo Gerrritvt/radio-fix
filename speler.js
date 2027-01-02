@@ -82,6 +82,7 @@
       while (!this.stopped) {
         try { await this.connect(Decoder); } catch (err) { if (!this.stopped) console.warn("Stream onderbroken", err); }
         if (this.stopped) return;
+        if (this.restart) { this.restart = false; continue; }
         // Wat klaarstaat speelt gewoon door (~22 s); ondertussen opnieuw verbinden: 1, 2, 4, 8, max 15 s.
         if (this.onLost) this.onLost();
         const wait = Math.min(15, 2 ** this.fails++) * 1000;
@@ -91,6 +92,13 @@
 
     // Meteen opnieuw verbinden in plaats van wachten (bijv. het scherm gaat weer aan).
     hurry() { if (this.wake) this.wake(); }
+
+    // Weggooien wat klaarstaat en meteen een nieuwe verbinding (reclame vooraf, zie beginSync in app.js).
+    again() {
+      this.restart = !!this.ctrl && !this.ctrl.signal.aborted;      // anders wordt er al opnieuw verbonden
+      this.silence();
+      if (this.restart) this.ctrl.abort(); else this.hurry();
+    }
 
     async connect(Decoder) {
       const ctrl = this.ctrl = new AbortController();

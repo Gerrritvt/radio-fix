@@ -2,10 +2,11 @@
 window.RADIO_CONFIG = {
   // Zenders (v22). NPO Radio 2 gebruikt alles hieronder; een andere zender vervangt wat bij hem anders is.
   // Leeg (""/null/[]) = die bron is er niet. kinds: de onderdelen die de app bij deze zender uit elkaar kan houden.
-  // jingles: luistert de app naar het STER-geluid?
+  // jingles: luistert de app naar geluidjes rond de reclame (jingles.js)? learnAds: leert hij ook de reclames zelf?
   name: "NPO Radio 2",
   nowLabel: "Nu op Radio 2",
   jingles: true,
+  learnAds: true,
   sampleRate: 48000,
   newsBy: "NOS",
   adsBy: "STER",
@@ -17,6 +18,13 @@ window.RADIO_CONFIG = {
       nowLabel: "Nu op Arrow",
       streamUrl: "https://stream.player.arrow.nl/arrow",
       sampleRate: 44100,
+      streamKbps: 192,
+      // Reclame vooraf (v23, zie beginSync in app.js en vergelijk.js). threshold: dezelfde uitzending scoort 0,93 of hoger, al het
+      // andere hooguit 0,80. softSec: hoogstens zo lang zacht beginnen zolang de app het nog niet weet. spotAfterSec: zoveel seconden
+      // geluid zonder gelijkenis = reclame. maxSpotSec: daarna hoe dan ook geluid aan.
+      // songTailSec: zolang na het opgegeven eind blijft een nummer hard als de vertraging precies gemeten is.
+      // listAheadSec: live loopt zoveel achter op de tijden in de lijst (eind nummer -> startgeluid reclame: 31-34 s).
+      compare: { threshold: 0.87, softSec: 4, spotAfterSec: 3, maxSpotSec: 75, songTailSec: 72, listAheadSec: 33 },
       // Nummer van nu, de tien ervoor, en of er nieuws of reclame is (arrowSongs in app.js). Rustig vragen: dit is hun eigen site.
       nowPlayingUrl: "https://www.arrow.nl/api/nowplaying",
       format: "arrow",
@@ -34,7 +42,12 @@ window.RADIO_CONFIG = {
       maxGapSec: 240,                  // langer geen nummer: lijst staat waarschijnlijk stil, geluid aan (nieuwsblok: 151 s, reclame: 134 s)
       planGraceSec: null,
       schedule: [],
-      jingles: false,
+      // Een reclameblok begint met een vast geluidje (2 van de 2 blokken; score 0,97, al het andere in 68 min hooguit 0,80).
+      // Het stopt bij het volgende nummer in de lijst (blokken: 134 en 146 s), anders na blockSec.
+      learnAds: false,
+      startWithinSec: 60,
+      trackLiveLagSec: 39,
+      ads: { quietAfterSec: 32, blockSec: 200, maxSec: 200, learnThreshold: 0.75 },
       kinds: ["music", "news", "dj", "ads"],
       newsBy: "Arrow",
       adsBy: "Arrow",
@@ -79,6 +92,8 @@ window.RADIO_CONFIG = {
   // Zoveel seconden na startdatetime begint een nummer minstens aan de live-kant (gemeten 25-12: 2 tot
   // 16 s). Voorzichtig op 0. Alleen gebruikt tijdens herkende reclame.
   trackLiveLagSec: 0,
+  // Startgeluid van een reclameblok binnen zoveel seconden na het eind van een nummer: het nummer is echt voorbij.
+  startWithinSec: 20,
   // Extra marge rond begin/eind van een nummer.
   songMarginSec: 4,
 
@@ -197,5 +212,5 @@ window.RADIO_CONFIG = {
   },
 
   // Zelfde nummer als ?v= in index.html: voor de bestanden van de AudioWorklet.
-  assetVersion: 22,
+  assetVersion: 23,
 };

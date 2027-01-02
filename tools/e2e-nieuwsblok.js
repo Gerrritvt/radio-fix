@@ -29,6 +29,7 @@ async function scenario(browser, name, startAt, steps, { detector = true } = {})
   await context.route("**/api/miniplayer/**", (r) => r.fulfill({ status: 200, body: "{}", headers: { "content-type": "application/json", ...cors } }));
   await context.route("**/api/charts/**", (r) => r.abort());
   await context.addInitScript((detector) => {
+    delete window.PerformanceObserver;      // de nep-stream is een eindig bestand: dat is hier geen weggevallen verbinding
     const real = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, "currentTime");
     const t0 = new WeakMap();
     Object.defineProperty(HTMLMediaElement.prototype, "currentTime", {

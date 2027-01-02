@@ -133,6 +133,7 @@
   }
 
   function closeGraph() {
+    endSync();
     if (player) { player.stop(); player = null; }
     if (ctx) { try { source.disconnect(); master.disconnect(); ctx.close().catch(() => {}); } catch {} }
     ctx = source = detector = null;
@@ -164,6 +165,7 @@
     }
     source.connect(meter);
     if (detector && cfg.jingles) source.connect(detector);
+    if (sync && sync.node) source.connect(sync.node);
   }
 
   // ---------- logboek ----------
@@ -192,7 +194,7 @@
   let autoAdUntil = 0;
   let autoAdTrack = null;             // nummer dat speelde toen de reclame begon
   let marks = [];                     // laatste reclamesignalen: { role, at } in live-tijd (zie newsNow)
-  const builtin = (window.RADIO_JINGLES && window.RADIO_JINGLES.templates) || [];
+  const builtin = () => ((window.RADIO_JINGLES && window.RADIO_JINGLES.templates) || []).filter((j) => (j.station || "radio2") === settings.station);
   const LEARNED_KEY = "radiofix.learnedAds";
   const MAX_LEARNED = 80;
   let learned = loadLearned();        // [{ id, q (ingepakte frames), n (keer herkend), last }]
@@ -239,39 +241,54 @@
     if (confirm("Alle geleerde reclames vergeten?")) forgetLearned();
   });
 
+  const workletFor = new WeakMap();   // AudioContext -> geladen worklet-bestanden
+  function loadWorklet(c) {
+    if (!c.audioWorklet || typeof AudioWorkletNode === "undefined") return Promise.reject(new Error("geen AudioWorklet"));
+    if (!workletFor.has(c)) {
+      const v = cfg.assetVersion;
+      workletFor.set(c, c.audioWorklet.addModule(`detector-core.js?v=${v}`).then(() => c.audioWorklet.addModule(`detector-worklet.js?v=${v}`)));
+    }
+    return workletFor.get(c);
+  }
+
   async function setupDetector() {
-    if (detector || !builtin.length || !cfg.jingles || detectorState === "laden") return;
+    if (detector || !cfg.jingles || !builtin().length || detectorState === "laden") return;
     if (!ctx.audioWorklet || typeof AudioWorkletNode === "undefined") {
       detectorState = "niet beschikbaar";
       return;
     }
     detectorState = "laden";
-    const forCtx = ctx;
+    const forCtx = ctx, forCfg = cfg;
     try {
-      const v = cfg.assetVersion;
-      await ctx.audioWorklet.addModule(`detector-core.js?v=${v}`);
-      await forCtx.audioWorklet.addModule(`detector-worklet.js?v=${v}`);
-      if (ctx !== forCtx) return;     // intussen op een andere speler overgestapt
-      const templates = builtin.map(({ id, role, threshold, frames }) => ({ id, role, threshold, frames }))
-        .concat(learned.map(learnedTemplate));
+      await loadWorklet(forCtx);
+      if (ctx !== forCtx || cfg !== forCfg) return;     // intussen op een andere speler of zender overgestapt
+      const templates = builtin().map(({ id, role, threshold, frames }) => ({ id, role, threshold, frames }))
+        .concat(cfg.learnAds ? learned.map(learnedTemplate) : []);
       const node = new AudioWorkletNode(ctx, "jingle-detector", {
         numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1],
-        processorOptions: { templates, learnThreshold: cfg.ads.learnThreshold },
+        processorOptions: { templates, learnThreshold: cfg.ads.learnThreshold, learn: cfg.learnAds },
       });
-      node.port.onmessage = (e) => onDetector(e.data);
+      node.port.onmessage = (e) => { if (detector === node) onDetector(e.data); };
       // Stille uitgang naar de luidspreker, zodat de browser de node blijft draaien.
       node.connect(quiet);
       detector = node;
       if (cfg.jingles) source.connect(detector);
       detectorState = "actief";
-      log(`Reclameherkenning gestart (${learned.length} reclames geleerd)`);
+      log("Reclameherkenning gestart" + (cfg.learnAds ? ` (${learned.length} reclames geleerd)` : ""));
     } catch (err) {
-      if (ctx !== forCtx) return;
+      if (ctx !== forCtx || cfg !== forCfg) return;
       console.warn("Reclameherkenning kon niet starten", err);
       detectorState = "niet beschikbaar";
       log("Reclameherkenning kon niet starten");
     }
     update();
+  }
+
+  // Andere zender: andere geluidjes. start() maakt een nieuwe.
+  function dropDetector() {
+    if (detector) { detector.port.onmessage = null; try { source.disconnect(detector); } catch {} detector.disconnect(); }
+    detector = null;
+    if (detectorState !== "niet beschikbaar") detectorState = "uit";
   }
 
   let lastPeaks = {};
@@ -285,7 +302,7 @@
       const l = learned.find((x) => x.id === msg.id);
       if (l) { l.n++; l.last = Date.now(); saveLearned(); }
     } else {
-      const j = builtin.find((x) => x.id === msg.id);
+      const j = builtin().find((x) => x.id === msg.id);
       if (j) label = j.label;
     }
     const pct = ` (${Math.round(msg.score * 100)}%)`;
@@ -311,6 +328,191 @@
       autoAdUntil = Math.min(Math.max(autoAdUntil, t + hold * 1000), autoAdSince + cfg.ads.maxSec * 1000);
     }
     update();
+  }
+
+  // ---------- reclame vooraf (v23) ----------
+  // Arrow plakt voor wie een tijdje niet luisterde een spot vóór de uitzending. De lijst van Arrow weet daar niets van, en
+  // alles erna hoor je zoveel later: de app zette het geluid dan te vroeg zacht en weer hard terwijl de reclame nog liep.
+  // vergelijk.js haalt daarom de echte uitzending nog een keer op, en een AudioWorklet vergelijkt die met wat je hoort:
+  //  - "zoeken"  net begonnen. Zacht, hoogstens cfg.compare.softSec: wie midden in een nummer inschakelt mist zo niets;
+  //  - "spot"    er klinkt geluid, maar niet de uitzending: reclame. Eén keer opnieuw verbinden (dan is hij meestal op);
+  //  - "live"    de uitzending is herkend: gewoon verder, en extraMs = hoeveel je verder achterloopt dan cfg.bufferLagSec.
+  // Lukt het vergelijken niet, dan blijft het geluid aan, net als zonder deze controle.
+  let sync = null;
+  let extraMs = 0;
+  let lagKnown = false;               // extraMs gemeten sinds de laatste keer verbinden
+  const mayHaveSpot = () => !!cfg.compare && !!window.RadioVergelijk && !!window.DetectorCore && webAudioOk;
+  const firstConnection = () => (mayHaveSpot() ? window.RadioVergelijk.primer(cfg.streamUrl) : Promise.resolve(null));
+
+  // soft: zacht beginnen (na een tik op afspelen), niet als de stream onderweg opnieuw verbindt.
+  function beginSync(soft, first) {
+    endSync();
+    if (!mayHaveSpot()) { if (first) first.stop(); return; }
+    const c = cfg.compare, forCtx = ctx;
+    const s = sync = { state: "zoeken", soft: soft && !settings.hear.ads, begun: Date.now(), first, node: null, ref: null,
+      secs: new Map(), covered: 0, printsAt: 0, sound: false, C: null, offs: [], spotAt: 0, retried: false, again: false,
+      starts: [], seen: 0 };
+    if (s.soft) {
+      const g = master.gain, t = ctx.currentTime;
+      g.cancelScheduledValues(t);
+      g.setValueAtTime(settings.duckLevel, t);
+      lastTarget = settings.duckLevel;
+    }
+    const fail = (err) => {
+      if (sync !== s) return;
+      if (lagKnown) { stopSync(s); s.ref = null; return; }     // wat we wilden weten weten we al
+      console.warn("Vergelijken met de uitzending lukt niet", err);
+      if (playClockStart) log("Controle op reclame vooraf lukt niet: geluid aan");      // (zonder bereik: niet elke 2 s melden)
+      endSync();
+      update();
+    };
+    const ready = loadWorklet(forCtx).then(() => {
+      if (sync !== s) return;
+      s.node = new AudioWorkletNode(forCtx, "jingle-detector", {
+        numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1], processorOptions: { templates: [], learn: false },
+      });
+      s.node.port.onmessage = (e) => { if (sync === s) onSync(s, e.data); };
+      s.node.connect(quiet);
+      source.connect(s.node);
+    });
+    ready.catch(fail);
+    s.ref = window.RadioVergelijk.reference({
+      url: cfg.streamUrl, ctx: forCtx, rate: cfg.streamKbps * 125, first, maxMs: (c.maxSpotSec + 30) * 1000,
+      onPrints: (prints, totSec) => ready.then(() => {
+        if (sync !== s || !s.node) return;
+        for (const p of prints) {
+          s.secs.set(p.id, p.sec);
+          s.node.port.postMessage({ type: "add", template: { id: p.id, role: "live", threshold: c.threshold, frames: p.frames } });
+        }
+        if (prints.length) { s.covered = totSec; s.printsAt = s.printsAt || Date.now(); }
+      }).catch(() => {}),
+      // Startgeluid van een reclameblok alvast zoeken in de andere verbinding: die loopt ~35 s voor op wat je hoort.
+      watch: builtin().find((j) => j.role === "start"),
+      onWatch: (secs, totSec) => { s.starts.push(...secs); s.seen = totSec; if (sync === s) { findBreakStart(s); update(); } },
+      onClock: (C) => { s.C = C; if (sync === s && s.offs.length) { useOffset(s); update(); } },
+      onFail: fail,
+    });
+  }
+
+  function endSync() {
+    const s = sync;
+    sync = null;
+    extraMs = 0;
+    lagKnown = false;
+    if (s) stopSync(s);
+  }
+  function stopSync(s) {
+    if (s.ref) s.ref.stop();
+    stopListening(s);
+  }
+  function stopListening(s) {           // klaar met vergelijken; extraMs blijft gelden
+    if (s.first) s.first.stop();
+    if (s.node) { try { source.disconnect(s.node); } catch {} s.node.disconnect(); s.node.port.onmessage = null; s.node = null; }
+  }
+
+  function onSync(s, msg) {
+    if (msg.type === "stats") { if (Object.keys(msg.peak || {}).length) s.sound = true; return; }     // (stilte geeft geen scores)
+    if (msg.type !== "hit" || !s.secs.has(msg.id) || s.again) return;
+    // Het stukje dat in de andere verbinding op `sec` eindigt, hoorde je op `at`.
+    const at = Date.now() - (ctx.currentTime - msg.time) * 1000;
+    s.offs.push(at - s.secs.get(msg.id) * 1000 - rawStallMs());
+    if (s.state !== "live") {
+      if (s.state === "spot") log("Reclame vooraf voorbij");
+      s.state = "live";
+      s.liveAt = Date.now();
+    }
+    if (s.C != null) useOffset(s);
+    update();
+  }
+
+  // Meerdere treffers: de plek waar de meeste het over eens zijn (een herhaald stukje muziek kan op twee plekken lijken).
+  function useOffset(s) {
+    const near = (o) => s.offs.filter((x) => Math.abs(x - o) < 150).length;
+    const best = s.offs.reduce((a, b) => (near(b) > near(a) ? b : a));
+    const extra = Math.round(best - s.C - cfg.bufferLagSec * 1000);
+    // Minder ver achter dan de buffer kan niet: dan was die nog niet helemaal binnen (trage verbinding).
+    lagKnown = extra > -4000;
+    extraMs = lagKnown ? extra : 0;
+  }
+
+  // App geopend terwijl de lijst al "reclame" zegt: wanneer het nummer ervoor ophield is dan onbekend, en het geluid zou nog
+  // songTailSec hard blijven (bij twijfel aan). In de andere verbinding is te zien of het startgeluid van het blok nog komt:
+  //  - gevonden: dan is het eind van het nummer precies bekend;
+  //  - niet gevonden in alles tot aan het moment van openen: dan was het blok al bezig, en hoor je nu al reclame.
+  // Geeft true zolang het nog onbekend is.
+  function findBreakStart(s) {
+    const song = tracks[0], b = breaks[breaks.length - 1], ahead = cfg.compare.listAheadSec * 1000;
+    if (!song || !song.unsureEnd || !b || b.kind !== "ads" || b.start > song.end) return false;
+    if (s.C == null) return true;
+    const until = song.seenEnd + ahead + 5000;               // later kan het startgeluid (live) niet komen
+    const hit = s.starts.map((sec) => s.C + sec * 1000).filter((at) => at > song.start + 90000 && at < until).pop();
+    if (!hit && s.C + s.seen * 1000 < until) return true;
+    song.hint = song.end = Math.min(song.seenEnd, (hit ? hit - 2000 : s.C) - ahead);
+    song.unsureEnd = false;
+    b.start = song.end;
+    log(hit ? "Begin van de reclame gevonden" : "Reclame was al bezig");
+    return false;
+  }
+
+  function syncTick() {
+    const s = sync, t = Date.now();
+    if (!s || !playing || !s.ref) return;
+    const c = cfg.compare, sec = playedSec();
+    if (s.state === "zoeken") {
+      // Hoor je al even geluid dat er niet bij is, terwijl het er wel bij had moeten zijn?
+      if (s.sound && s.printsAt && t - s.printsAt > 2000 && sec >= c.spotAfterSec && s.covered > sec + 1) {
+        s.state = "spot";
+        s.spotAt = t;
+        log("Reclame vooraf: geluid zacht");
+        if (!s.retried) { s.retried = true; s.again = true; reconnect(); }
+      } else if (s.soft && (sec > c.softSec || t - s.begun > 12000)) s.soft = false;
+      if (t - s.begun > 40000) { log("Uitzending niet herkend"); endSync(); }
+    } else if (s.state === "spot") {
+      if (t - s.spotAt > c.maxSpotSec * 1000) { log("Uitzending niet herkend: geluid aan"); endSync(); }
+    } else if (s.C != null && t - s.liveAt > 5000) {
+      if (s.node) {
+        stopListening(s);
+        if (lagKnown) log(`Je loopt ${((cfg.bufferLagSec * 1000 + extraMs) / 1000).toFixed(1).replace(".", ",")} s achter op de uitzending`);
+      }
+      if (!findBreakStart(s)) { s.ref.stop(); s.ref = null; }
+    }
+  }
+
+  // Dezelfde speler, nieuwe verbinding.
+  function reconnect() {
+    dropSec = 0;
+    moved = { sec: -1, at: Date.now() };
+    if (player) { player.again(); return; }
+    setStreamSrc(currentAudio);
+    currentAudio.play().catch(() => {});
+  }
+
+  // Verbinding weg (v23), bijvoorbeeld van wifi naar 4G. Chrome verbindt <audio> dan zelf opnieuw, zonder dat de pagina dat merkt,
+  // en plakt de buffer van de nieuwe verbinding achter wat er nog lag: je hoort ~22 s (Arrow: ~35 s) dubbel en loopt daarna
+  // zoveel verder achter, dus alles gaat te vroeg zacht en weer hard. De browser meldt wel dat de eerste verbinding klaar is.
+  // Daarom: laten spelen wat er al binnen was, en op dat punt zelf opnieuw verbinden. Dan gaat het naadloos door.
+  // (speler.js, voor de iPhone, regelt dit zelf.)
+  let dropSec = 0;                    // plek in het geluid tot waar de oude verbinding kwam
+  let moved = { sec: -1, at: 0 };     // wanneer het geluid voor het laatst vooruitging
+  try {
+    new PerformanceObserver((list) => {
+      for (const e of list.getEntries()) {
+        if (e.initiatorType !== "audio" || e.name !== currentAudio.src || !playing || player || !playClockStart || dropSec) continue;
+        dropSec = playedSec() + cfg.bufferLagSec + stallMs() / 1000 - (performance.now() - e.responseEnd) / 1000;
+        log("Verbinding onderbroken");
+      }
+    }).observe({ type: "resource" });
+  } catch {}
+  function watchConnection() {
+    const t = Date.now(), sec = playedSec();
+    if (!playing || player || starting || currentAudio.paused) { moved = { sec: -1, at: t }; return; }
+    if (sec !== moved.sec) moved = { sec, at: t };
+    // Staat het geluid stil (buffer op en niets nieuws), dan ook opnieuw verbinden.
+    const still = (t - moved.at) / 1000;
+    if (!(dropSec && sec >= dropSec - 0.5) && still < (dropSec ? 4 : playClockStart ? 8 : 15)) return;
+    log("Opnieuw verbinden");
+    reconnect();
+    beginSync(false);
   }
 
   let lastTarget = null;
@@ -340,11 +542,13 @@
   let playClockStart = 0;
   let srcSetAt = 0, startupMs = 0;    // tijd tussen verbinden en geluid: zoveel loop je extra achter
   const playedSec = () => (player ? player.time() : currentAudio.currentTime);
-  function stallMs() {
-    if (!playing || !playClockStart) return 0;
+  function rawStallMs() {
+    if (!playClockStart) return 0;
     const s = Math.round(Date.now() - playClockStart - playedSec() * 1000);
     return Math.max(0, Math.min(s, 10 * 60 * 1000));
   }
+  // extraMs: gemeten verschil met cfg.bufferLagSec (zie "reclame vooraf"), ook na een spot.
+  const stallMs = () => (playing ? rawStallMs() + extraMs : 0);
   function startClock() {
     playClockStart = Date.now() - playedSec() * 1000;
     startupMs = Math.max(0, Math.min(playClockStart - srcSetAt, 15000));
@@ -352,9 +556,10 @@
   function onPlaying() {
     if (playClockStart || player) return;
     startClock();
+    if (sync) sync.again = false;
   }
   function setStreamSrc(el) {
-    playClockStart = 0;
+    playClockStart = dropSec = 0;
     srcSetAt = Date.now();
     el.src = cfg.streamUrl + "?t=" + Date.now();
   }
@@ -399,10 +604,14 @@
     // Lukt dat niet, dan zonder: afspelen gaat altijd voor.
     if (graphKind === "eigen") { closeGraph(); currentAudio.srcObject = null; }
     if (!ctx) currentAudio.crossOrigin = "anonymous";
-    setStreamSrc(currentAudio);
     if (currentAudio.crossOrigin) setupWebAudio();
+    const resumed = ctx && ctx.state === "suspended" ? ctx.resume() : null;
+    const first = await firstConnection();
+    if (switched) { if (first) first.stop(); throw new Error("andere zender"); }
+    setStreamSrc(currentAudio);
+    beginSync(true, first);
     try {
-      if (ctx && ctx.state === "suspended") await ctx.resume();
+      await resumed;
       await currentAudio.play();
     } catch (err) {
       if (switched) throw err;
@@ -455,7 +664,8 @@
         if (player !== own) return;
         srcSetAt = connectedAt;
         startClock();
-        if (playing) log("Stream weer verbonden");
+        if (sync && sync.again) sync.again = false;
+        else if (playing) { log("Stream weer verbonden"); beginSync(false); }
       },
       onLost: () => { if (playing && player === own) log("Stream onderbroken: opnieuw verbinden"); },
     });
@@ -473,6 +683,9 @@
         master.connect(ctx.destination);
       });
     }
+    const first = await firstConnection();
+    if (own.stopped) { if (first) first.stop(); throw new Error("gestopt"); }
+    beginSync(true, first);
     await own.start();
     await Promise.race([resumed, new Promise((ok) => setTimeout(ok, 3000))]);
     if (ctx.state !== "running") throw new Error("geluid geblokkeerd");
@@ -540,6 +753,7 @@
     currentAudio.load();
     playClockStart = 0;
     autoAdUntil = 0;
+    endSync();
     stopIcy();
     update();
   }
@@ -551,8 +765,8 @@
     clearTimeout(retryTimer);
     retryTimer = setTimeout(() => {
       if (!playing || player) return;
-      setStreamSrc(currentAudio);
-      currentAudio.play().catch(() => {});
+      reconnect();
+      beginSync(false);
     }, 2000);
   }
 
@@ -606,7 +820,7 @@
   // onderbreking ("Commercial break - ARROW NIEUWS"). Het verwachte eind van het nummer van nu volgt uit nextPollAt (dan
   // kijkt de site zelf weer): cfg.endHintSec na het eind. Dat eind telt pas als Arrow het bevestigt met een onderbreking
   // of een volgend nummer; tot die tijd speelt het nummer door. Je hoort alles ~75 s later, dus dat is ruim op tijd.
-  const heardAt = () => Date.now() - stallMs() - cfg.heardAfterSec * 1000;     // wat je nu hoort, in de tijd van de lijst
+  const heardAt = () => Date.now() - stallMs() - (lagKnown ? cfg.compare.songTailSec : cfg.heardAfterSec) * 1000;   // wat je nu hoort, in de tijd van de lijst
   let breaks = [];                    // onderbrekingen: { kind, start, end } in de tijd van de lijst
   function arrowSongs(json) {
     // Alleen "live_no_track" betekent dat er geen nummer loopt; een onbekende toestand telt als muziek.
@@ -621,7 +835,8 @@
       s.seenEnd = old.seenEnd || (!next && !music ? t : 0);
       // (Arrow noemt het vorige nummer soms nog even "nu" vlak voor het volgende: voorbij blijft voorbij, als we het eind kennen.)
       if (next) s.end = Math.min(s.hint || Infinity, s.seenEnd || Infinity, next.start);
-      else s.end = s.hint ? (s.seenEnd ? s.hint : Infinity) : music ? Infinity : s.seenEnd;
+      s.unsureEnd = !s.hint && !!s.seenEnd;      // de app ging open toen het nummer al voorbij was (zie findBreakStart)
+      if (!next) s.end = s.hint ? (s.seenEnd ? s.hint : Infinity) : music ? Infinity : s.seenEnd;
     });
     const last = list[list.length - 1], open = breaks.find((b) => b.end === Infinity);
     // Artiest en titel zonder begintijd ("TOM ROBINSON - 2-4-6-8 MOTORWAY", vlak voor het begin): dan kan er een nummer
@@ -837,8 +1052,10 @@
     const tail = (cfg.bufferLagSec + tailSec) * 1000 + startupMs;
     const trackEnd = (t) => {
       // Startjingle van een reclameblok gehoord na de eindtijd: het nummer is echt voorbij.
-      if (marks.some((x) => x.role === "start" && x.at >= t.end && x.at < t.end + 20000)) return t.end;
-      const wide = t.end + cfg.streamDelayMaxSec * 1000 + m;
+      // (Eind niet bekend, omdat de app tijdens de reclame openging: dan telt elke startjingle na het eerste stuk.)
+      if (marks.some((x) => x.role === "start" && (t.unsureEnd ? x.at > t.start + 90000 : x.at >= t.end && x.at < t.end + cfg.startWithinSec * 1000))) return 0;
+      // (is precies gemeten hoe ver je achterloopt, dan kan de marge kleiner: minder reclame na een nummer)
+      const wide = t.end + (lagKnown ? cfg.compare.songTailSec * 1000 : cfg.streamDelayMaxSec * 1000 + m);
       const s = icyLive() && songs.find((s) => s.sure && s.start < t.end && Math.abs(s.end - t.end) < 20000);
       return s ? Math.min(wide, Math.max(t.end, s.end) + tail) : wide;
     };
@@ -994,6 +1211,7 @@
   // onderdelen rond het uur (nieuws, weer, verkeer). De rest is DJ en tussendoor.
   function classify() {
     now = computeNow();
+    if (playing && sync && sync.state === "spot") return { kind: "ads", spot: true };      // klinkt nog vóór de uitzending
     if (now.kind === "music") {
       adMuteUntil = 0;   // nummer begint: "stil tot volgende nummer" vervalt
       // Herkende reclame vervalt zodra er een (nieuw) nummer begint.
@@ -1007,7 +1225,8 @@
       log("Geen reclame meer gehoord");
       autoAdUntil = 0;
     }
-    if (playing && Date.now() < autoAdUntil) return { kind: "ads" };
+    // (Arrow: alleen zolang de lijst binnenkomt, want die zegt wanneer het volgende nummer begint.)
+    if (playing && Date.now() < autoAdUntil && (cfg.icy || infoFresh())) return { kind: "ads" };
     // NPO meldt geen nummers terwijl er volgens het schema wel een speelt: geluid aan.
     const guess = npoMissing();
     if (guess) return { kind: "dj", unsure: true, guess };
@@ -1039,6 +1258,7 @@
     const t = Date.now();
     if (timedMuteUntil > t) return { ...c, duck: true, level: 0, reason: `Stil nog ${mmss(timedMuteUntil - t)}` };
     if (overrideUntil > t) return { ...c, duck: false, reason: `Toch harder, nog ${mmss(overrideUntil - t)}` };
+    if (playing && sync && sync.state === "zoeken" && sync.soft) return { ...c, duck: true, reason: "Even luisteren of er eerst reclame komt" };
     if (k === "music") {
       return settings.hear.music ? { ...c, duck: false, reason: "Muziek" } : { ...c, duck: true, reason: "Muziek staat uit" };
     }
@@ -1093,7 +1313,7 @@
     else if (d.kind === "news") { title = "Nieuws"; artist = cfg.newsBy; }
     else if (d.kind === "weather") { title = "Het weer"; artist = "Weerbericht"; }
     else if (d.kind === "traffic") { title = "Verkeer"; artist = "Files en flitsers"; }
-    else { title = "Reclame"; artist = cfg.adsBy; }
+    else { title = "Reclame"; artist = d.spot ? "Vooraf, hierna begint de radio" : cfg.adsBy; }
     $("title").textContent = title;
     $("artist").textContent = artist || "";
     let status = d.reason;
@@ -1123,7 +1343,7 @@
     $("newsInfo").textContent = nextNewsText();
     $("offWord").textContent = settings.duckLevel === 0 ? "stil" : settings.duckLevel <= 0.1 ? "heel zacht" : "zachter";
 
-    $("detectorInfo").textContent = !cfg.jingles ? "Volgens de lijst van Arrow"
+    $("detectorInfo").textContent = !cfg.learnAds ? "Volgens de lijst van Arrow"
       : detectorState === "actief" && playing ? `Herkenning actief · ${learned.length} reclames geleerd`
       : detectorState === "laden" ? "Herkenning start…"
       : detectorState === "niet beschikbaar" || (playing && !webAudioOk) ? "Automatisch herkennen lukt niet op dit toestel"
@@ -1178,7 +1398,7 @@
   // Live scores in het logboek: handig om te zien of de herkenning meeluistert.
   function peaksText() {
     const pct = (v) => `${Math.max(0, Math.round((v || 0) * 100))}%`;
-    const parts = builtin.map((j) => `${j.short || j.label} ${pct(lastPeaks[j.id])}`);
+    const parts = builtin().map((j) => `${j.short || j.label} ${pct(lastPeaks[j.id])}`);
     if (learned.length) parts.push(`geleerd ${pct(lastPeaks.learned)}`);
     return "Nu gemeten: " + parts.join(" · ");
   }
@@ -1202,6 +1422,7 @@
     tracksOkAt = autoAdUntil = adMuteUntil = timedMuteUntil = overrideUntil = 0;
     tracksFailing = tracksBusy = false;
     newsDecision = null;
+    dropDetector();
     applyLeveler();
     showStation();
     log(`Zender: ${cfg.name}`);
@@ -1230,7 +1451,7 @@
     try { navigator.mediaSession.setActionHandler("previoustrack", () => cancelMutes()); } catch {}
   }
 
-  setInterval(() => { update(); checkSignal(); }, 1000);
+  setInterval(() => { watchConnection(); syncTick(); update(); checkSignal(); }, 1000);
   // De decoder alvast ophalen, zodat afspelen na de tik meteen begint.
   if (wantOwn()) window.RadioSpeler.loadDecoder().catch((err) => console.warn(err));
   // Tracklijst alleen vaak ophalen als de radio speelt. Nog niet aan het luisteren: rustiger, en alleen als de
