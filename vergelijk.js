@@ -73,14 +73,10 @@
 
   // onPrints([{ id, sec, frames }], totSec): vingerafdrukken; sec = plek in deze verbinding waar het stukje eindigt.
   // onClock(C): live-tijd (ms) van byte 0, zodra de buffer binnen is (zoals bij de ICY-titels in app.js), en als hij nog beter wordt.
-  // watch: vingerafdruk (jingles.js) die ook in deze verbinding gezocht wordt; onWatch([sec, ...], totSec) na elk stuk: treffers
-  // (plek waar hij eindigt), en tot waar er gezocht is.
   // Stopt bij stop(), of na maxMs. rate = bytes per seconde.
-  function reference({ url, ctx, rate, first, maxMs, watch, onPrints, onClock, onWatch, onFail }) {
+  function reference({ url, ctx, rate, first, maxMs, onPrints, onClock, onFail }) {
     const ctrl = new AbortController(), id = ++seq, Core = window.DetectorCore;
     let parts = [], n = 0, C = Infinity, low = Infinity, lowAt = 0, from = 0, piece = 0, clockDone = false, stopped = false, busy = Promise.resolve();
-    const finder = watch && new Core.Matcher([{ id: "w", threshold: watch.threshold, frames: watch.frames }]);
-    let foundTo = 0, lastFound = -10;
     const fail = (err) => { if (!stopped) { stopped = true; ctrl.abort(); onFail(err); } };
 
     async function prints(all, a, b) {
@@ -104,15 +100,6 @@
         out.push({ id: `live-${id}-${Math.round(end * 100)}`, sec: end, frames: o });
       }
       onPrints(out, b / rate);
-      if (!finder) return;
-      const found = [];
-      frames.forEach((f, i) => {
-        const sec = base + i / Core.FPS;
-        if (sec <= foundTo + 0.01) return;                      // de aanloop was er al
-        foundTo = sec;
-        if (finder.push(f).w >= watch.threshold && sec - lastFound > 5) { lastFound = sec; found.push(sec); }
-      });
-      onWatch(found, b / rate);
     }
 
     const begin = first ? Math.max(0, first.at + APART_MS - Date.now()) : 0;

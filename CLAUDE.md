@@ -79,7 +79,7 @@ geef stappen voor mobiel (Chrome op Android, GitHub in de mobiele browser).
   naar het event `radiofix:now` dat `update()` in `app.js` verstuurt, en stuurt alleen het uitzendschema terug (vangnet, v19). De
   gebruiker wil dat de hoofdfunctie (hard/zacht) hierdoor niet verandert. Zie "Top 2000" hieronder.
 - `vergelijk.js` (v23): haalt de Arrow-stream een tweede keer op om te horen of er een reclame vooraf speelt en hoe ver je achterloopt,
-  zie "Reclame vooraf". `tools/e2e-vooraf.js` (echte klok, ~1 min, 11 situaties; heeft een opname nodig van >= 110 s) moet "Alles goed" geven.
+  zie "Reclame vooraf". `tools/e2e-vooraf.js` (echte klok, ~1 min, 10 situaties; heeft een opname nodig van >= 110 s) moet "Alles goed" geven.
 - `tools/e2e-zender.js` (v22, echte klok, ~40 s: zender kiezen, ook tijdens het spelen en snel achter elkaar) en
   `tools/e2e-arrow.js` (v22, nepklok: speelt echte antwoorden van arrow.nl na uit `tools/arrow-lijst.json`); moeten "Alles goed" geven.
 - `tools/e2e-vorige.js` (v20, nepklok): "Vorige nummers", zie "Top 2000" hieronder; moet "Alles goed" geven.
@@ -111,11 +111,14 @@ zender hoort krijgt `data-only="radio2"` of `data-only="arrow"`. De instellingen
   voor het eind. Daarna bijgesteld naar 76 s na het eind van het nummer (was 84), dus nu ~8 s. Nieuws 08:59:56-09:01:56, uitgeschreven met Whisper.
 - **Bij twijfel aan**: onbekende `state`, lijst 30 s niet bereikbaar, artiest en titel zonder begintijd (`unsure`), of een onderbreking of
   gat langer dan `maxGapSec` (240 s; nieuwsblok van 09:00: 151 s, reclame van 09:12: 134 s).
-- **Blijft**: open je de app midden in de reclame, dan blijft het hoogstens ~45 s hard (v22: ~80 s). Tijdens het nieuws: ~75 s.
+- **Blijft**: open je de app tijdens het nieuws of midden in de reclame, dan is het eind van het vorige nummer onbekend en blijft het eerst ~75 s
+  hard. Idee: de lengte van het nummer opzoeken (bijv. iTunes Search API), dan is te berekenen of het al voorbij moet zijn.
 
-**Startgeluid van de reclame (v23)**: elk blok begint met hetzelfde geluidje (`arrow-start` in `jingles.js`, rol `start`, `station: "arrow"`).
-Gemaakt van 2-1 09:12:48 en 10:13:10; score 0,97, aan het eind van een blok 0,80, al het andere in 68 min hooguit 0,43. Drempel 0,87. Daardoor
-zacht ~2-3 s na het begin van het blok; zonder dat geluidje volgens de lijst (`songTailSec`), ~6 s na het begin. Er wordt bij Arrow niet geleerd (`learnAds: false`).
+**Startgeluid van de reclame (v23)**: elk blok heeft vooraan hetzelfde geluidje (`arrow-start` in `jingles.js`, rol `start`, `station: "arrow"`).
+Gemaakt van 2-1 09:12:48 en 10:13:10 (score 0,97); daarna herkend om 10:44:49 (0,92; live in de app 0,89-0,92). Aan het eind van een blok 0,78-0,81,
+al het andere in ~95 min hooguit 0,43. Drempel 0,87. Meestal is het de start van het blok (zacht na ~2 s in plaats van ~6 s), maar om 10:44 kwam er eerst een
+spotje van de Belastingdienst van 34 s. Trek dus **geen** conclusie uit het ontbreken ervan; de lijst (`songTailSec`) zet het geluid ook dan
+zacht. Er wordt bij Arrow niet geleerd (`learnAds: false`).
 
 ## Reclame vooraf en achterstand (v23, klacht 2-1-2027, alleen Arrow)
 **De klacht**: "als ik een tijdje niet heb geluisterd, begint hij met een Kruidvat-advertentie. Daarna hoor ik sowieso nog reclames." (v22)
@@ -129,14 +132,12 @@ zacht ~2-3 s na het begin van het blok; zonder dat geluidje volgens de lijst (`s
   3. de eerste ~2 s zijn zacht (hoogstens 4 s); na 3 s geen gelijkenis = spot: zacht, één keer opnieuw verbinden, en hard zodra de uitzending er is;
   4. de echte achterstand wordt gemeten (`extraMs`; Arrow 34,9-35,4 s) en in alle vensters verwerkt, dus ook de lengte van de spot.
   Lukt het vergelijken niet, dan blijft het geluid aan en gelden de vaste vertragingen.
-- **Geopend tijdens reclame** (`findBreakStart()`): de tweede verbinding loopt ~35 s voor op wat je hoort. Zit het startgeluid daarin, dan is het eind
-  van het nummer bekend. Komt het niet, dan was het blok al bezig en gaat het geluid zacht.
 - **Verbinding weg (v23, beide zenders, gewone speler)**: Chrome verbindt `<audio>` zelf opnieuw zonder dat de pagina het merkt, en plakt de nieuwe buffer achter
   de oude: 22 s (Arrow 35 s) dubbel geluid, en daarna loop je zoveel verder achter. `watchConnection()` merkt het via een `PerformanceObserver` (de
   eerste verbinding is klaar) en verbindt opnieuw op het punt waar het oude geluid op is: naadloos. Staat het geluid 8 s stil, dan ook.
   Nepklok-tests met een eindig bestand als stream zetten `PerformanceObserver` uit.
-- **Live getest** 2-1 in Chromium, 9 min: uitzending herkend na ~1 s, reclame van 10:13 zacht na ~6 s (toen nog zonder startgeluid), weer hard
-  2 s voor het eind, geen vals alarm. **Nog niet op een telefoon met een echte spot**: vraag bij een klacht om het logboek. Daarin staat dan "Reclame vooraf".
+- **Live getest** 2-1 in Chromium, gewone en eigen speler, 9 en 23 min: uitzending herkend na ~1 s; reclame van 10:13 zacht na ~6 s (toen nog zonder
+  startgeluid) en weer hard 2 s voor het eind; reclame van 10:44 zacht na ~2 s en weer hard bij het nummer; geen vals alarm. **Nog niet op een telefoon met een echte spot**: vraag bij een klacht om het logboek. Daarin staat dan "Reclame vooraf".
 
 ## Hoe app.js beslist (`classify()` en `decide()`)
 `classify()` bepaalt wat je **nu hoort** (alles in "app-tijd": wat uit de luidspreker komt):

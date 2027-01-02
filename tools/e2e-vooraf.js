@@ -1,5 +1,5 @@
 // Test van de reclame vooraf (v23): Arrow plakt voor sommige verbindingen een spot vóór de uitzending. Ook: de app openen terwijl
-// er al reclame is (startgeluid van het blok nog te horen, of al geweest). Echte klok, ~1 min. ffmpeg nodig.
+// er al reclame is (startgeluid van het blok nog te horen). Echte klok, ~1 min. ffmpeg nodig.
 // Start eerst: python3 -m http.server 8123 (in de repo). Gebruik: node tools/e2e-vooraf.js opname.mp3
 // (opname: >= 110 s MP3 van 192 kbps; de laatste 24 s dienen als spots, dus die moeten anders klinken dan het begin)
 const fs = require("fs");
@@ -32,9 +32,8 @@ const cases = [
   { name: "eigen speler (iPhone), geen spot, later verbinding weg", own: true, spot: () => null, loud: [0, 3.6], lag: BURST, kill: 12 },
   { name: "vergelijken lukt niet: geluid aan", spot: (n) => (n === 3 ? false : null), loud: [0, 5.5], log: /lukt niet: geluid aan/ },
   { name: "verbinding weg tijdens een nummer: blijft hard", spot: () => null, loud: [0, 3.6], lag: BURST, kill: 12, wait: 44 },      // (wat al binnen was, 22 s, speelt eerst op)
-  // De lijst zegt bij het openen al "reclame". Zonder deze controle bleef het geluid 59 s hard (hier; echt: 72 s).
+  // De lijst zegt bij het openen al "reclame". Zonder het startgeluid bleef het 59 s hard (hier; echt: 72 s).
   { name: "geopend vlak voor de reclame: zacht na het startgeluid", ads: true, jingle: 20, spot: () => null, loud: [0, 3.6], soft: [20, 24], lag: BURST, wait: 30 },
-  { name: "geopend midden in de reclame: zacht zodra dat zeker is", ads: true, jingle: 100, spot: () => null, loud: [0, 3.6], soft: [36, 47], lag: BURST, wait: 50 },
 ];
 
 async function run(browser, c) {

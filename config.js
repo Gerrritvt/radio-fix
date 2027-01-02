@@ -23,8 +23,7 @@ window.RADIO_CONFIG = {
       // andere hooguit 0,80. softSec: hoogstens zo lang zacht beginnen zolang de app het nog niet weet. spotAfterSec: zoveel seconden
       // geluid zonder gelijkenis = reclame. maxSpotSec: daarna hoe dan ook geluid aan.
       // songTailSec: zolang na het opgegeven eind blijft een nummer hard als de vertraging precies gemeten is.
-      // listAheadSec: live loopt zoveel achter op de tijden in de lijst (eind nummer -> startgeluid reclame: 31-34 s).
-      compare: { threshold: 0.87, softSec: 4, spotAfterSec: 3, maxSpotSec: 75, songTailSec: 72, listAheadSec: 33 },
+      compare: { threshold: 0.87, softSec: 4, spotAfterSec: 3, maxSpotSec: 75, songTailSec: 72 },
       // Nummer van nu, de tien ervoor, en of er nieuws of reclame is (arrowSongs in app.js). Rustig vragen: dit is hun eigen site.
       nowPlayingUrl: "https://www.arrow.nl/api/nowplaying",
       format: "arrow",
@@ -42,8 +41,8 @@ window.RADIO_CONFIG = {
       maxGapSec: 240,                  // langer geen nummer: lijst staat waarschijnlijk stil, geluid aan (nieuwsblok: 151 s, reclame: 134 s)
       planGraceSec: null,
       schedule: [],
-      // Een reclameblok begint met een vast geluidje (2 van de 2 blokken; score 0,97, al het andere in 68 min hooguit 0,80).
-      // Het stopt bij het volgende nummer in de lijst (blokken: 134 en 146 s), anders na blockSec.
+      // Een reclameblok heeft vooraan een vast geluidje (3 van de 3 blokken, score 0,92-0,98; al het andere hooguit 0,81), soms pas
+      // na een eerste spotje van de overheid. Het stopt bij het volgende nummer in de lijst (blokken: 134 tot 146 s), anders na blockSec.
       learnAds: false,
       startWithinSec: 60,
       trackLiveLagSec: 39,

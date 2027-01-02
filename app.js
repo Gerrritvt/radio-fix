@@ -350,8 +350,7 @@
     if (!mayHaveSpot()) { if (first) first.stop(); return; }
     const c = cfg.compare, forCtx = ctx;
     const s = sync = { state: "zoeken", soft: soft && !settings.hear.ads, begun: Date.now(), first, node: null, ref: null,
-      secs: new Map(), covered: 0, printsAt: 0, sound: false, C: null, offs: [], spotAt: 0, retried: false, again: false,
-      starts: [], seen: 0 };
+      secs: new Map(), covered: 0, printsAt: 0, sound: false, C: null, offs: [], spotAt: 0, retried: false, again: false };
     if (s.soft) {
       const g = master.gain, t = ctx.currentTime;
       g.cancelScheduledValues(t);
@@ -386,9 +385,6 @@
         }
         if (prints.length) { s.covered = totSec; s.printsAt = s.printsAt || Date.now(); }
       }).catch(() => {}),
-      // Startgeluid van een reclameblok alvast zoeken in de andere verbinding: die loopt ~35 s voor op wat je hoort.
-      watch: builtin().find((j) => j.role === "start"),
-      onWatch: (secs, totSec) => { s.starts.push(...secs); s.seen = totSec; if (sync === s) { findBreakStart(s); update(); } },
       onClock: (C) => { s.C = C; if (sync === s && s.offs.length) { useOffset(s); update(); } },
       onFail: fail,
     });
@@ -401,12 +397,9 @@
     lagKnown = false;
     if (s) stopSync(s);
   }
-  function stopSync(s) {
-    if (s.ref) s.ref.stop();
-    stopListening(s);
-  }
-  function stopListening(s) {           // klaar met vergelijken; extraMs blijft gelden
+  function stopSync(s) {                // klaar met vergelijken; extraMs blijft gelden
     if (s.first) s.first.stop();
+    if (s.ref) s.ref.stop();
     if (s.node) { try { source.disconnect(s.node); } catch {} s.node.disconnect(); s.node.port.onmessage = null; s.node = null; }
   }
 
@@ -435,25 +428,6 @@
     extraMs = lagKnown ? extra : 0;
   }
 
-  // App geopend terwijl de lijst al "reclame" zegt: wanneer het nummer ervoor ophield is dan onbekend, en het geluid zou nog
-  // songTailSec hard blijven (bij twijfel aan). In de andere verbinding is te zien of het startgeluid van het blok nog komt:
-  //  - gevonden: dan is het eind van het nummer precies bekend;
-  //  - niet gevonden in alles tot aan het moment van openen: dan was het blok al bezig, en hoor je nu al reclame.
-  // Geeft true zolang het nog onbekend is.
-  function findBreakStart(s) {
-    const song = tracks[0], b = breaks[breaks.length - 1], ahead = cfg.compare.listAheadSec * 1000;
-    if (!song || !song.unsureEnd || !b || b.kind !== "ads" || b.start > song.end) return false;
-    if (s.C == null) return true;
-    const until = song.seenEnd + ahead + 5000;               // later kan het startgeluid (live) niet komen
-    const hit = s.starts.map((sec) => s.C + sec * 1000).filter((at) => at > song.start + 90000 && at < until).pop();
-    if (!hit && s.C + s.seen * 1000 < until) return true;
-    song.hint = song.end = Math.min(song.seenEnd, (hit ? hit - 2000 : s.C) - ahead);
-    song.unsureEnd = false;
-    b.start = song.end;
-    log(hit ? "Begin van de reclame gevonden" : "Reclame was al bezig");
-    return false;
-  }
-
   function syncTick() {
     const s = sync, t = Date.now();
     if (!s || !playing || !s.ref) return;
@@ -470,11 +444,9 @@
     } else if (s.state === "spot") {
       if (t - s.spotAt > c.maxSpotSec * 1000) { log("Uitzending niet herkend: geluid aan"); endSync(); }
     } else if (s.C != null && t - s.liveAt > 5000) {
-      if (s.node) {
-        stopListening(s);
-        if (lagKnown) log(`Je loopt ${((cfg.bufferLagSec * 1000 + extraMs) / 1000).toFixed(1).replace(".", ",")} s achter op de uitzending`);
-      }
-      if (!findBreakStart(s)) { s.ref.stop(); s.ref = null; }
+      stopSync(s);
+      s.ref = null;
+      if (lagKnown) log(`Je loopt ${((cfg.bufferLagSec * 1000 + extraMs) / 1000).toFixed(1).replace(".", ",")} s achter op de uitzending`);
     }
   }
 
@@ -835,7 +807,7 @@
       s.seenEnd = old.seenEnd || (!next && !music ? t : 0);
       // (Arrow noemt het vorige nummer soms nog even "nu" vlak voor het volgende: voorbij blijft voorbij, als we het eind kennen.)
       if (next) s.end = Math.min(s.hint || Infinity, s.seenEnd || Infinity, next.start);
-      s.unsureEnd = !s.hint && !!s.seenEnd;      // de app ging open toen het nummer al voorbij was (zie findBreakStart)
+      s.unsureEnd = !s.hint && !!s.seenEnd;      // de app ging open toen het nummer al voorbij was (zie trackEnd)
       if (!next) s.end = s.hint ? (s.seenEnd ? s.hint : Infinity) : music ? Infinity : s.seenEnd;
     });
     const last = list[list.length - 1], open = breaks.find((b) => b.end === Infinity);
